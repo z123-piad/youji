@@ -1,12 +1,16 @@
 package com.youji.fuellog.ui
 
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -17,6 +21,7 @@ import com.youji.fuellog.ui.components.YoujiBottomBar
 import com.youji.fuellog.ui.screens.DetailScreen
 import com.youji.fuellog.ui.screens.FormScreen
 import com.youji.fuellog.ui.screens.HomeScreen
+import com.youji.fuellog.ui.screens.LoginScreen
 import com.youji.fuellog.ui.screens.ProfileScreen
 import com.youji.fuellog.ui.screens.RecordsScreen
 import com.youji.fuellog.ui.screens.StatsScreen
@@ -49,6 +54,27 @@ fun YoujiApp(viewModel: AppViewModel, state: AppUiState) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: Routes.HOME
     val isMainRoute = currentRoute in mainRoutes
+
+    // 未登录（含游客未确认）时先展示登录页
+    if (!state.authResolved) {
+        Box(
+            modifier = Modifier.fillMaxSize().padding(top = 240.dp),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            androidx.compose.material3.CircularProgressIndicator(
+                color = colors.accent,
+                modifier = Modifier.size(28.dp)
+            )
+        }
+        return
+    }
+    if (state.session == null) {
+        LoginScreen(
+            onSignIn = { provider, onDone -> viewModel.signIn(provider) { result -> onDone(result.map { }) } },
+            onGuest = { viewModel.signInGuest() }
+        )
+        return
+    }
 
     fun navigateMain(route: String) {
         navController.navigate(route) {

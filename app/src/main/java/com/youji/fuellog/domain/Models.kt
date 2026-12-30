@@ -63,6 +63,15 @@ data class InvoiceMeta(
     val name: String
 )
 
+/** 账号绑定的车辆；记录与统计都挂在具体车辆上，可添加多辆并切换。 */
+data class Vehicle(
+    val id: String,
+    val ownerId: String?,
+    val name: String,
+    val type: VehicleType,
+    val createdAt: Long
+)
+
 data class FuelRecord(
     val id: String,
     val vehicleType: VehicleType,

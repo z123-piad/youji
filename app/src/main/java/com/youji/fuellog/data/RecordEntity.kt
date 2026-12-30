@@ -11,11 +11,12 @@ import com.youji.fuellog.domain.VehicleType
 
 @Entity(
     tableName = "fuel_records",
-    indices = [Index("vehicleType"), Index("fueledAt")]
+    indices = [Index("vehicleType"), Index("fueledAt"), Index("vehicleId")]
 )
 data class RecordEntity(
     @PrimaryKey val id: String,
     val vehicleType: String,
+    val vehicleId: String = "",
     val fueledAt: Long,
     val station: String,
     val odometer: Double,

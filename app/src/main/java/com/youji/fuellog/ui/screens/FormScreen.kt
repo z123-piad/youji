@@ -881,7 +881,7 @@ private fun FormContent(
                         }
                         saving = true
                         scope.launch {
-                            viewModel.saveRecord(recordId, vehicleType, validation.draft, mutation)
+                            viewModel.saveRecord(recordId, state.activeVehicle, validation.draft, mutation)
                                 .onSuccess { saved ->
                                     saving = false
                                     toast("已保存")

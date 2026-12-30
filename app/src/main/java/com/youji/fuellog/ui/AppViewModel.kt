@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.youji.fuellog.YoujiApplication
+import com.youji.fuellog.data.AuthProvider
+import com.youji.fuellog.data.AuthUser
 import com.youji.fuellog.data.ImageMutation
 import com.youji.fuellog.data.MapConfig
 import com.youji.fuellog.data.MapProvider
@@ -14,6 +16,7 @@ import com.youji.fuellog.domain.FuelRecord
 import com.youji.fuellog.domain.FuelRecordDraft
 import com.youji.fuellog.domain.Snapshot
 import com.youji.fuellog.domain.ThemePref
+import com.youji.fuellog.domain.Vehicle
 import com.youji.fuellog.domain.VehicleType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,15 +31,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** 待补全发票的轻量描述。 */
-data class PendingInvoice(val id: String, val capturedAt: Long)
-
 data class AppUiState(
     val vehicleType: VehicleType = VehicleType.FUEL,
+    val vehicles: List<Vehicle> = emptyList(),
+    val activeVehicle: Vehicle? = null,
+    val session: AuthUser? = null,
     val snapshot: Snapshot = Snapshot(),
     val themePref: ThemePref = ThemePref.PAPER,
     val mapConfig: MapConfig = MapConfig(),
-    val loading: Boolean = true
+    val loading: Boolean = true,
+    val authResolved: Boolean = false
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -44,52 +48,162 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val container = (application as YoujiApplication).container
     private val repository = container.repository
     private val preferences = container.preferences
+    private val accountService = container.accountService
     val updateService = container.updateService
 
     private val seeded = MutableStateFlow(false)
-    private val vehicleType = preferences.vehicleType.stateIn(
-        viewModelScope, SharingStarted.Eagerly, VehicleType.FUEL
-    )
     private val themePref = preferences.themePref.stateIn(
         viewModelScope, SharingStarted.Eagerly, ThemePref.PAPER
     )
     private val mapConfig = preferences.mapConfig.stateIn(
         viewModelScope, SharingStarted.Eagerly, MapConfig()
     )
+    private val session = preferences.session.stateIn(
+        viewModelScope, SharingStarted.Eagerly, null as AuthUser?
+    )
+
+    /** 会话是否已从本地恢复（用于避免登录页闪烁）。 */
+    val authResolved: StateFlow<Boolean> = preferences.session
+        .map { true }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    private val vehicles: StateFlow<List<Vehicle>> = seeded
+        .flatMapLatest { ready ->
+            if (!ready) kotlinx.coroutines.flow.flowOf(emptyList())
+            else repository.observeVehicles()
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val activeVehicleId = preferences.activeVehicleId.stateIn(
+        viewModelScope, SharingStarted.Eagerly, null as String?
+    )
+
+    private val legacyVehicleType = preferences.vehicleType.stateIn(
+        viewModelScope, SharingStarted.Eagerly, VehicleType.FUEL
+    )
+
+    /** 当前激活车辆：优先记住的 id，其次沿用旧版车型偏好，最后取第一辆。 */
+    private val activeVehicle: StateFlow<Vehicle?> = combine(
+        vehicles, activeVehicleId, legacyVehicleType
+    ) { list, savedId, legacyType ->
+        list.firstOrNull { it.id == savedId }
+            ?: list.firstOrNull { it.type == legacyType }
+            ?: list.firstOrNull()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val records: StateFlow<List<FuelRecord>> = seeded
         .flatMapLatest { ready ->
             if (!ready) kotlinx.coroutines.flow.flowOf(emptyList())
-            else vehicleType.flatMapLatest { type -> repository.observe(type) }
+            else activeVehicle.flatMapLatest { vehicle ->
+                if (vehicle == null) kotlinx.coroutines.flow.flowOf(emptyList())
+                else repository.observe(vehicle.id)
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val uiState: StateFlow<AppUiState> = combine(
-        seeded, vehicleType, records, themePref, mapConfig
-    ) { ready, type, list, theme, map ->
+        combine(seeded, vehicles, activeVehicle, records, themePref) { ready, cars, active, list, theme ->
+            Quintet(ready, cars, active, list, theme)
+        },
+        session, mapConfig, authResolved
+    ) { core, user, map, resolved ->
         AppUiState(
-            vehicleType = type,
-            snapshot = Calculator.calculate(list, type),
-            themePref = theme,
+            vehicleType = core.active?.type ?: VehicleType.FUEL,
+            vehicles = core.vehicles,
+            activeVehicle = core.active,
+            session = user,
+            snapshot = Calculator.calculate(core.records, core.active?.type ?: VehicleType.FUEL),
+            themePref = core.theme,
             mapConfig = map,
-            loading = !ready
+            loading = !core.ready,
+            authResolved = resolved
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppUiState())
 
+    private data class Quintet(
+        val ready: Boolean,
+        val vehicles: List<Vehicle>,
+        val active: Vehicle?,
+        val records: List<FuelRecord>,
+        val theme: ThemePref
+    )
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { repository.seedAllIfFresh() }
+            runCatching { com.youji.fuellog.data.seedFreshInstall(repository as com.youji.fuellog.data.LocalFuelRepository, container.database.vehicleDao()) }
             seeded.value = true
         }
     }
 
-    fun setVehicleType(type: VehicleType) {
-        if (type == vehicleType.value) return
+    // ---- 账号 ----
+
+    fun signIn(provider: AuthProvider, onDone: (Result<AuthUser>) -> Unit) {
         viewModelScope.launch {
-            preferences.setVehicleType(type)
-            withContext(Dispatchers.IO) { runCatching { repository.seedDemoIfEmpty(type) } }
+            val result = accountService.authorize(provider)
+            if (result.isSuccess) {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        repository.claimVehicles(result.getOrThrow().openId)
+                    }
+                }
+            }
+            onDone(result)
         }
     }
+
+    fun signInGuest() {
+        viewModelScope.launch {
+            preferences.setSession(
+                AuthUser(
+                    provider = AuthProvider.GUEST,
+                    openId = "guest",
+                    nickname = "游客模式",
+                    authorizedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch { accountService.signOut() }
+    }
+
+    // ---- 车辆 ----
+
+    fun selectVehicle(id: String) {
+        viewModelScope.launch { preferences.setActiveVehicleId(id) }
+    }
+
+    fun addVehicle(name: String, type: VehicleType, onDone: (Vehicle) -> Unit = {}) {
+        viewModelScope.launch {
+            val vehicle = repository.addVehicle(name, type, session.value?.openId)
+            preferences.setActiveVehicleId(vehicle.id)
+            onDone(vehicle)
+        }
+    }
+
+    fun renameVehicle(id: String, name: String) {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { repository.renameVehicle(id, name) } }
+    }
+
+    /** 删除车辆及其全部记录与发票；至少保留一辆。 */
+    fun deleteVehicle(id: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val count = vehicles.value.size
+            if (count <= 1) {
+                onResult(false)
+                return@launch
+            }
+            runCatching { repository.deleteVehicle(id) }
+            if (activeVehicle.value?.id == id) {
+                val next = vehicles.value.firstOrNull { it.id != id }?.id
+                preferences.setActiveVehicleId(next)
+            }
+            onResult(true)
+        }
+    }
+
+    // ---- 偏好 ----
 
     fun setThemePref(pref: ThemePref) {
         viewModelScope.launch { preferences.setThemePref(pref) }
@@ -99,13 +213,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { preferences.setMapConfig(provider, token) }
     }
 
+    // ---- 记录 ----
+
     suspend fun saveRecord(
         id: String?,
-        vehicleType: VehicleType,
+        vehicle: Vehicle?,
         draft: FuelRecordDraft,
         image: ImageMutation
     ): Result<FuelRecord> = withContext(Dispatchers.IO) {
-        runCatching { repository.save(id, vehicleType, draft, image) }
+        if (vehicle == null) {
+            Result.failure(IllegalStateException("当前没有可用车辆"))
+        } else {
+            runCatching { repository.save(id, vehicle, draft, image) }
+        }
     }
 
     suspend fun deleteRecord(id: String) {
@@ -115,14 +235,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun deleteRecordSuspend(id: String) = deleteRecord(id)
 
     fun resetDemo() {
+        val vehicle = activeVehicle.value ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { repository.resetDemo(vehicleType.value) }
+            runCatching { repository.resetDemo(vehicle) }
         }
     }
 
     fun clearCurrent() {
+        val vehicle = activeVehicle.value ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { repository.clear(vehicleType.value) }
+            runCatching { repository.clear(vehicle.id) }
         }
     }
 
@@ -165,12 +287,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-    /** 备份全部车型记录与发票到用户选择的文件。 */
+    /** 备份全部车辆、记录与发票到用户选择的文件。 */
     suspend fun exportBackup(uri: android.net.Uri): Result<Int> = withContext(Dispatchers.IO) {
         container.backupService.exportTo(uri)
     }
 
-    /** 从备份文件恢复（整库替换，覆盖所有车型）。 */
+    /** 从备份文件恢复（整库替换，覆盖所有车辆）。 */
     suspend fun importBackup(uri: android.net.Uri): Result<Int> = withContext(Dispatchers.IO) {
         container.backupService.importFrom(uri)
     }
@@ -196,3 +318,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun pendingBytes(id: String): ByteArray? = container.files.readPending(id)
 }
+
+/** 待补全发票的轻量描述。 */
+data class PendingInvoice(val id: String, val capturedAt: Long)

@@ -9,16 +9,16 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface FuelDao {
     @Query(
-        "SELECT * FROM fuel_records WHERE vehicleType = :vehicleType AND deletedAt IS NULL " +
+        "SELECT * FROM fuel_records WHERE vehicleId = :vehicleId AND deletedAt IS NULL " +
             "ORDER BY fueledAt ASC, odometer ASC, createdAt ASC"
     )
-    fun observeByVehicle(vehicleType: String): Flow<List<RecordEntity>>
+    fun observeByVehicle(vehicleId: String): Flow<List<RecordEntity>>
 
     @Query(
-        "SELECT * FROM fuel_records WHERE vehicleType = :vehicleType AND deletedAt IS NULL " +
+        "SELECT * FROM fuel_records WHERE vehicleId = :vehicleId AND deletedAt IS NULL " +
             "ORDER BY fueledAt ASC, odometer ASC, createdAt ASC"
     )
-    suspend fun getByVehicle(vehicleType: String): List<RecordEntity>
+    suspend fun getByVehicle(vehicleId: String): List<RecordEntity>
 
     @Query("SELECT * FROM fuel_records WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): RecordEntity?
@@ -35,8 +35,8 @@ interface FuelDao {
     @Query("DELETE FROM fuel_records WHERE id = :id")
     suspend fun deleteById(id: String)
 
-    @Query("DELETE FROM fuel_records WHERE vehicleType = :vehicleType")
-    suspend fun deleteByVehicle(vehicleType: String)
+    @Query("DELETE FROM fuel_records WHERE vehicleId = :vehicleId")
+    suspend fun deleteByVehicle(vehicleId: String)
 
     @Query("DELETE FROM fuel_records")
     suspend fun deleteAll()
@@ -44,6 +44,6 @@ interface FuelDao {
     @Query("SELECT COUNT(*) FROM fuel_records WHERE deletedAt IS NULL")
     suspend fun countAll(): Int
 
-    @Query("SELECT COUNT(*) FROM fuel_records WHERE vehicleType = :vehicleType AND deletedAt IS NULL")
-    suspend fun countByVehicle(vehicleType: String): Int
+    @Query("SELECT COUNT(*) FROM fuel_records WHERE vehicleId = :vehicleId AND deletedAt IS NULL")
+    suspend fun countByVehicle(vehicleId: String): Int
 }

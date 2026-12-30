@@ -39,11 +39,11 @@ class SyncService(
     private val repository: FuelRepository,
     private val adapter: FuelSyncAdapter = DisabledSyncAdapter()
 ) {
-    suspend fun syncNow(vehicleType: com.youji.fuellog.domain.VehicleType): SyncStatus {
+    suspend fun syncNow(vehicleId: String): SyncStatus {
         return try {
             val snapshot = FuelSnapshot(
                 generatedAt = System.currentTimeMillis(),
-                records = repository.observe(vehicleType).let { _ -> emptyList() }
+                records = repository.observe(vehicleId).let { _ -> emptyList() }
             )
             val result = adapter.push(snapshot, null)
             SyncStatus.Synced(System.currentTimeMillis())

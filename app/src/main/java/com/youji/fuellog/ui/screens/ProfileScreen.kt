@@ -6,8 +6,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +25,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -34,6 +39,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Settings
@@ -65,6 +71,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.youji.fuellog.data.MapConfig
+import com.youji.fuellog.data.AuthProvider
+import com.youji.fuellog.data.AuthUser
 import com.youji.fuellog.data.MapProvider
 import com.youji.fuellog.data.UpdateResult
 import com.youji.fuellog.data.configured
@@ -101,6 +109,9 @@ fun ProfileScreen(
     var mapHint by remember { mutableStateOf<String?>(null) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
     var showRestoreConfirm by remember { mutableStateOf<Uri?>(null) }
+    var showSignOut by remember { mutableStateOf(false) }
+    var showAddVehicle by remember { mutableStateOf(false) }
+    var deleteVehicleTarget by remember { mutableStateOf<com.youji.fuellog.domain.Vehicle?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
@@ -131,59 +142,77 @@ fun ProfileScreen(
             )
 
             val meta = state.vehicleType
-            CardBox(modifier = Modifier.fillMaxWidth(), padding = 16) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(colors.accentSoft),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(vehicleIcon(meta), null, tint = colors.accent, modifier = Modifier.size(23.dp))
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("我的车辆", color = colors.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(3.dp))
-                        Text("当前车型：${meta.label} · ${meta.hint}", color = colors.muted, fontSize = 11.sp)
-                    }
-                    Surface(shape = RoundedCornerShape(6.dp), color = colors.accentSoft) {
-                        Text(meta.label, color = colors.accentInk, fontSize = 10.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                    }
-                }
-            }
+            AccountCard(
+                session = state.session,
+                onSignOut = { showSignOut = true }
+            )
 
             Spacer(Modifier.height(14.dp))
             CardBox(modifier = Modifier.fillMaxWidth(), padding = 15) {
                 Column {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("车辆类型", color = colors.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("切换后展示对应补能内容", color = colors.muted, fontSize = 10.sp)
+                        Text("我的车辆", color = colors.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("已绑定 ${state.vehicles.size} 辆 · 点击切换", color = colors.muted, fontSize = 10.sp)
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        VehicleType.entries.forEach { type ->
-                            val active = type == state.vehicleType
-                            Surface(
-                                onClick = { if (!active) viewModel.setVehicleType(type) },
-                                modifier = Modifier.weight(1f).height(72.dp),
-                                shape = RoundedCornerShape(13.dp),
-                                color = if (active) colors.accentSoft else colors.surface2,
-                                border = BorderStroke(1.dp, if (active) colors.accent else colors.line)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(vehicleIcon(type), null, tint = if (active) colors.accentInk else colors.muted, modifier = Modifier.size(19.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(type.label, color = if (active) colors.accentInk else colors.ink2, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                                }
+                    Spacer(Modifier.height(10.dp))
+                    state.vehicles.forEach { vehicle ->
+                        val active = vehicle.id == state.activeVehicle?.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(11.dp))
+                                .combinedClickable(
+                                    onClick = { if (!active) viewModel.selectVehicle(vehicle.id) },
+                                    onLongClick = { deleteVehicleTarget = vehicle }
+                                )
+                                .background(if (active) colors.accentSoft else colors.surface2)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(vehicleIcon(vehicle.type), null, tint = if (active) colors.accentInk else colors.muted, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(9.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    vehicle.name,
+                                    color = if (active) colors.accentInk else colors.ink,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    "${vehicle.type.label} · ${vehicle.type.hint}",
+                                    color = colors.muted,
+                                    fontSize = 10.sp
+                                )
                             }
+                            if (active) {
+                                Icon(Icons.Rounded.Check, "当前车辆", tint = colors.accentInk, modifier = Modifier.size(16.dp))
+                            } else {
+                                Text("使用", color = colors.muted, fontSize = 10.5.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(7.dp))
+                    }
+                    Surface(
+                        onClick = { showAddVehicle = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(11.dp),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.line)
+                    ) {
+                        Row(
+                            modifier = Modifier.height(44.dp).padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(Icons.Rounded.Add, null, tint = colors.accentInk, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("添加车辆", color = colors.accentInk, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        VehicleType.entries.first { it == state.vehicleType }.description,
+                        "长按车辆可删除；当前车辆：${state.activeVehicle?.name ?: "—"}",
                         color = colors.muted,
                         fontSize = 10.sp,
                         lineHeight = 14.sp
@@ -238,7 +267,7 @@ fun ProfileScreen(
                     ActionRow(
                         icon = Icons.Rounded.CloudUpload,
                         title = "备份全部数据",
-                        subtitle = "导出补能记录与发票图片为 zip 文件",
+                        subtitle = "导出全部车辆、记录与发票为 zip 文件",
                         tail = "",
                         onClick = {
                             val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.CHINA)
@@ -375,7 +404,7 @@ fun ProfileScreen(
     showRestoreConfirm?.let { uri ->
         ConfirmDialog(
             title = "从备份恢复？",
-            text = "恢复会用备份文件中的记录与发票替换现有全部车型数据，当前数据将被覆盖且无法恢复。",
+            text = "恢复会用备份文件中的车辆、记录与发票替换当前全部数据，现有数据将被覆盖且无法恢复。",
             confirmLabel = "覆盖恢复",
             onDismiss = { showRestoreConfirm = null },
             onConfirm = {
@@ -417,6 +446,47 @@ fun ProfileScreen(
             }
         )
     }
+    if (showSignOut) {
+        ConfirmDialog(
+            title = "退出登录？",
+            text = "退出后需重新登录才能使用账号能力；本机数据与已绑定的车辆会保留。",
+            confirmLabel = "退出登录",
+            onDismiss = { showSignOut = false },
+            onConfirm = {
+                showSignOut = false
+                viewModel.signOut()
+            }
+        )
+    }
+    if (showAddVehicle) {
+        AddVehicleDialog(
+            onDismiss = { showAddVehicle = false },
+            onConfirm = { name, type ->
+                viewModel.addVehicle(name, type)
+                showAddVehicle = false
+                Toast.makeText(context, "已添加「$name」并切换为当前车辆", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+    deleteVehicleTarget?.let { vehicle ->
+        ConfirmDialog(
+            title = "删除「${vehicle.name}」？",
+            text = "这辆车的全部补能记录与发票会一并删除，且无法恢复。至少需要保留一辆车。",
+            confirmLabel = "删除车辆",
+            onDismiss = { deleteVehicleTarget = null },
+            onConfirm = {
+                deleteVehicleTarget = null
+                viewModel.deleteVehicle(vehicle.id) { ok ->
+                    Toast.makeText(
+                        context,
+                        if (ok) "已删除「${vehicle.name}」" else "至少保留一辆车，无法删除",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        )
+    }
+
     if (showSyncInfo) {
         AlertDialog(
             onDismissRequest = { showSyncInfo = false },
@@ -469,6 +539,130 @@ fun ProfileScreen(
             } else null
         )
     }
+}
+
+/** 账号卡片：头像 + 昵称 + 渠道，点击退出登录。 */
+@Composable
+private fun AccountCard(session: AuthUser?, onSignOut: () -> Unit) {
+    val colors = YoujiTheme.colors
+    val user = session ?: return
+    CardBox(modifier = Modifier.fillMaxWidth(), padding = 15) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val mark = if (user.provider == AuthProvider.GUEST) "客" else user.provider.shortMark
+            val tint = providerTint[user.provider] ?: colors.ink
+            Box(Modifier.size(44.dp).clip(CircleShape).background(tint), contentAlignment = Alignment.Center) {
+                Text(mark, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(user.nickname, color = colors.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    if (user.isGuest) "游客模式 · 数据仅保存在本机" else "${user.provider.label}账号 · 可绑定多辆车",
+                    color = colors.muted,
+                    fontSize = 10.5.sp
+                )
+            }
+            Surface(
+                onClick = onSignOut,
+                shape = RoundedCornerShape(9.dp),
+                color = colors.surface2,
+                border = BorderStroke(1.dp, colors.line)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Logout, null, tint = colors.ink2, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("退出登录", color = colors.ink2, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
+/** 添加车辆：名称 + 类型。 */
+@Composable
+private fun AddVehicleDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (String, VehicleType) -> Unit
+) {
+    val colors = YoujiTheme.colors
+    var name by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf(VehicleType.FUEL) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        title = { Text("添加车辆", color = colors.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.trim().take(16) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("车辆名称，如“家里那台油车”", color = colors.muted.copy(alpha = 0.7f), fontSize = 12.5.sp) },
+                    shape = RoundedCornerShape(10.dp),
+                    textStyle = TextStyle(fontSize = 13.sp, color = colors.ink),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.line,
+                        focusedContainerColor = colors.surface,
+                        unfocusedContainerColor = colors.surface,
+                        cursorColor = colors.accent
+                    )
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    VehicleType.entries.forEach { option ->
+                        val active = option == type
+                        Surface(
+                            onClick = { type = option },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(9.dp),
+                            color = if (active) colors.accentSoft else colors.surface2,
+                            border = BorderStroke(1.dp, if (active) colors.accent else colors.line)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 9.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    vehicleIcon(option), null,
+                                    tint = if (active) colors.accentInk else colors.muted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    option.label,
+                                    color = if (active) colors.accentInk else colors.muted,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "每辆车独立记账与统计，随时在列表里切换。",
+                    color = colors.muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank(),
+                onClick = { onConfirm(name, type) }
+            ) { Text("添加并使用", color = colors.accent, fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消", color = colors.muted) }
+        }
+    )
 }
 
 private fun mapSubtitle(state: AppUiState): String = when (state.mapConfig.provider) {
