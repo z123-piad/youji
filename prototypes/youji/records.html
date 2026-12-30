@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>油迹 · 补能记录</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./shared/base.css">
+  <link rel="stylesheet" href="./shared/pages.css">
+  <link rel="stylesheet" href="./shared/vehicle.css">
+</head>
+<body class="page-body" data-page="records">
+  <div class="app-page">
+    <header class="status-bar" data-status-bar></header>
+    <main class="page-main" id="recordsMain"></main>
+    <div data-bottom-nav data-active="records"></div>
+  </div>
+
+  <script src="./shared/core.js"></script>
+  <script src="./shared/ui.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const YJ = window.YJ;
+      const fmt = YJ.fmt, esc = YJ.esc, icon = YJ.icon, ui = YJ.ui, en = YJ.energy;
+      const root = document.getElementById('recordsMain');
+      const vehicleType = YJ.vehicle.getType();
+      const isEv = vehicleType === 'ev';
+      const isHybrid = vehicleType === 'hybrid';
+      let query = '';
+      let month = 'all';
+      let snapshot = YJ.Store.snapshot();
+
+      function heading(snap) {
+        const countLabel = isEv ? '次充电' : isHybrid ? '次补能' : '次加油';
+        const sub = snap.summary.count > 0
+          ? snap.summary.count + ' ' + countLabel + ' · 累计 ' + fmt.money(snap.summary.totalCost)
+          : '记录每一次补能，也留住每一张发票。';
+        return '<div class="page-heading records-heading">' +
+          '<p class="eyebrow">每一笔都有迹可循</p>' +
+          '<h1>' + (isEv ? '充电记录' : isHybrid ? '补能记录' : '加油记录') + '</h1><p class="sub">' + sub + '</p></div>';
+      }
+
+      function emptyMarkup() {
+        return ui.topbar() + heading(snapshot) +
+          '<div class="empty-state">' +
+          '<div class="ticket-art"><div class="art-back"></div><div class="art-front">' +
+          '<div class="art-line w40"></div><div class="art-line w70"></div><div class="art-line w55"></div><div class="art-line w70"></div><div class="art-total"></div></div>' +
+          '<div class="art-drop">' + icon(isEv ? 'zap' : isHybrid ? 'leaf' : 'fuel', 18) + '</div></div>' +
+          '<h2>' + (isEv ? '还没有充电记录' : isHybrid ? '还没有补能记录' : '还没有加油记录') + '</h2>' +
+          '<p>从最近一次加油或充电开始记起。发票可以现场拍，也能从相册里补上。</p>' +
+          '<div class="empty-actions">' +
+          '<a class="btn btn--primary ripple" href="./form.html">' + icon('plus', 17) + '记一笔补能</a>' +
+          '<button type="button" class="btn ripple" id="recordsDemoBtn">' + icon('sparkles', 16) + '载入示例数据</button>' +
+          '</div></div>';
+      }
+
+      function energyTag(type) {
+        return '<span class="energy-tag energy-tag--' + type + '">' + icon(en.icon(type), 10) + en.shortLabel(type) + '</span>';
+      }
+
+      function recordCard(r) {
+        const d = YJ.date.parts(r.fueledAt);
+        const type = en.typeOf(r);
+        const invoiceMark = r.invoice ? '<span class="invoice-dot" title="已保存发票">' + icon('receipt', 10) + '</span>' : '';
+        const amountText = type === 'electric' ? fmt.kwh(r.energyKwh) : fmt.volume(r.volume);
+        const chip = r.consumption !== null
+          ? '<span class="chip chip--lime">' + fmt.consumption(r.consumption) + ' ' + en.consumptionUnit(type) + '</span>'
+          : '<span class="chip chip--outline">起点记录</span>';
+        const dist = r.distance !== null ? '<span class="chip chip--outline">+' + fmt.num(r.distance, 0) + ' km</span>' : '';
+        const mode = type === 'electric' ? '<span class="chip chip--outline">' + en.modeLabel(r.chargeMode) + '</span>' : '';
+        const note = r.note ? '<span>·</span><span class="record-note">' + esc(r.note) + '</span>' : '';
+        return '<article class="record-card" data-id="' + esc(r.id) + '" role="link" tabindex="0" aria-label="' + esc(r.station + ' ' + d.full) + '">' +
+          '<div class="record-date"><span class="record-day">' + d.day + '</span><span class="record-week">' + d.weekday + '</span></div>' +
+          '<div class="record-main">' +
+          '<div class="record-station">' + (isHybrid ? energyTag(type) : '') + '<span>' + esc(r.station) + '</span>' + invoiceMark + '</div>' +
+          '<div class="record-meta"><span>' + amountText + '</span><span>·</span><span>' + fmt.odoShort(r.odometer) + ' km</span>' + note + '</div>' +
+          '<div class="record-tags">' + chip + dist + mode + '</div>' +
+          '</div>' +
+          '<div class="record-side"><span class="record-amount">' + fmt.money(r.totalAmount) + '</span></div>' +
+          '<button type="button" class="record-more" data-more="' + esc(r.id) + '" aria-label="更多操作">' + icon('more', 20) + '</button>' +
+          '</article>';
+      }
+
+      function renderShell() {
+        snapshot = YJ.Store.snapshot();
+        if (snapshot.list.length === 0) {
+          root.innerHTML = emptyMarkup();
+          const demoBtn = document.getElementById('recordsDemoBtn');
+          if (demoBtn) demoBtn.addEventListener('click', function () {
+            const count = YJ.Store.resetDemo();
+            ui.toast('已载入 ' + count + ' 条示例记录');
+            query = ''; month = 'all';
+            renderShell();
+          });
+          return;
+        }
+
+        root.innerHTML = ui.topbar() + heading(snapshot) +
+          '<div class="search-wrap"><label class="search-shell">' +
+          icon('search', 18) +
+          '<input id="searchInput" type="search" placeholder="搜索油站、充电站或备注" autocomplete="off" value="' + esc(query) + '">' +
+          '<button type="button" class="search-clear" id="searchClear" aria-label="清空搜索" style="display:none">' + icon('close', 14) + '</button>' +
+          '</label></div>' +
+          '<div class="filter-row" id="filterRow" role="group" aria-label="按月份筛选"></div>' +
+          '<div id="listArea"></div>';
+
+        const input = document.getElementById('searchInput');
+        const clear = document.getElementById('searchClear');
+        const syncClear = function () { clear.style.display = input.value ? 'grid' : 'none'; };
+        syncClear();
+
+        input.addEventListener('input', function () {
+          query = input.value;
+          syncClear();
+          renderList();
+        });
+        clear.addEventListener('click', function () {
+          query = '';
+          input.value = '';
+          syncClear();
+          renderList();
+        });
+
+        renderList();
+      }
+
+      function renderList() {
+        const desc = snapshot.desc;
+        const monthMap = new Map();
+        desc.forEach(function (r) {
+          const key = YJ.date.monthKey(r.fueledAt);
+          const cur = monthMap.get(key);
+          if (cur) cur.count += 1; else monthMap.set(key, { key: key, count: 1 });
+        });
+        const months = Array.from(monthMap.values());
+        if (month !== 'all' && !monthMap.has(month)) month = 'all';
+        const filterRow = document.getElementById('filterRow');
+        filterRow.innerHTML = '<button type="button" class="filter-chip' + (month === 'all' ? ' is-active' : '') + '" data-month="all">全部<span>' + desc.length + '</span></button>' +
+          months.map(function (m) {
+            return '<button type="button" class="filter-chip' + (month === m.key ? ' is-active' : '') + '" data-month="' + m.key + '">' + YJ.date.monthTitle(m.key) + '<span>' + m.count + '</span></button>';
+          }).join('');
+
+        const keyword = query.trim().toLowerCase();
+        const filtered = desc.filter(function (r) {
+          if (month !== 'all' && YJ.date.monthKey(r.fueledAt) !== month) return false;
+          if (!keyword) return true;
+          return r.station.toLowerCase().indexOf(keyword) >= 0 || (r.note || '').toLowerCase().indexOf(keyword) >= 0;
+        });
+
+        const hasFilter = keyword.length > 0 || month !== 'all';
+        let listHtml = '';
+        if (hasFilter) {
+          listHtml += '<div class="filter-summary"><span>找到 <strong>' + filtered.length + '</strong> 条记录</span><button type="button" class="text-link-btn" id="clearFilterBtn">清除筛选</button></div>';
+        }
+
+        if (filtered.length === 0) {
+          listHtml += '<div class="empty-inline">' + icon('search', 26) +
+            '<h3>没有匹配的记录</h3><p>换一个油站、充电站或备注关键词，或者清除筛选再试试。</p>' +
+            '<button type="button" class="btn btn--primary" id="emptyClearBtn">清除筛选条件</button></div>';
+        } else {
+          const groups = [];
+          filtered.forEach(function (r) {
+            const key = YJ.date.monthKey(r.fueledAt);
+            let g = groups[groups.length - 1];
+            if (!g || g.key !== key) {
+              g = { key: key, items: [], cost: 0, distance: 0 };
+              groups.push(g);
+            }
+            g.items.push(r);
+            g.cost += r.totalAmount || 0;
+            if (r.distance !== null) g.distance += r.distance;
+          });
+          listHtml += '<div class="month-groups">' + groups.map(function (g) {
+            return '<section class="month-group">' +
+              '<div class="month-head"><h2>' + YJ.date.monthTitle(g.key) + '</h2>' +
+              '<p>' + g.items.length + ' 次 · ' + fmt.money(g.cost) + (g.distance > 0 ? ' · ' + fmt.num(g.distance, 0) + ' km' : '') + '</p></div>' +
+              '<div>' + g.items.map(recordCard).join('') + '</div></section>';
+          }).join('') + '</div>';
+        }
+        document.getElementById('listArea').innerHTML = listHtml;
+      }
+
+      function openMore(id) {
+        const r = snapshot.desc.filter(function (x) { return x.id === id; })[0];
+        if (!r) return;
+        const d = YJ.date.parts(r.fueledAt);
+        const type = en.typeOf(r);
+        ui.openSheet({
+          title: r.station,
+          subtitle: d.fullYear + ' · ' + fmt.money(r.totalAmount) + ' · ' + (r.consumption !== null ? fmt.consumption(r.consumption) + ' ' + en.consumptionUnit(type) : '起点记录'),
+          actions: [
+            { label: '编辑记录', icon: 'pencil', onClick: function () { window.location.href = './form.html?id=' + encodeURIComponent(r.id); } },
+            { label: '查看详情', icon: 'receipt', onClick: function () { window.location.href = './detail.html?id=' + encodeURIComponent(r.id); } },
+            { label: '删除记录', icon: 'trash', danger: true, onClick: function () { deleteRecord(r); } }
+          ]
+        });
+      }
+
+      function deleteRecord(r) {
+        ui.confirm({
+          title: '删除这条记录？',
+          desc: '删除后，这条记录以及关联的发票图片会一并移除，相关能耗会重新计算，且无法恢复。',
+          confirmText: '删除记录',
+          danger: true
+        }).then(function (ok) {
+          if (!ok) return;
+          YJ.Store.remove(r.id);
+          ui.toast('记录已删除');
+          snapshot = YJ.Store.snapshot();
+          renderShell();
+        });
+      }
+
+      root.addEventListener('click', function (e) {
+        const monthChip = e.target.closest ? e.target.closest('[data-month]') : null;
+        if (monthChip) {
+          month = monthChip.dataset.month;
+          renderList();
+          return;
+        }
+        if (e.target.closest && (e.target.closest('#clearFilterBtn') || e.target.closest('#emptyClearBtn'))) {
+          query = ''; month = 'all';
+          const input = document.getElementById('searchInput');
+          const clear = document.getElementById('searchClear');
+          if (input) input.value = '';
+          if (clear) clear.style.display = 'none';
+          renderList();
+          return;
+        }
+        const more = e.target.closest ? e.target.closest('[data-more]') : null;
+        if (more) {
+          e.stopPropagation();
+          openMore(more.dataset.more);
+          return;
+        }
+        const card = e.target.closest ? e.target.closest('.record-card') : null;
+        if (card) {
+          window.location.href = './detail.html?id=' + encodeURIComponent(card.dataset.id);
+        }
+      });
+
+      root.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const card = e.target.closest ? e.target.closest('.record-card') : null;
+        if (card && e.target === card) {
+          e.preventDefault();
+          window.location.href = './detail.html?id=' + encodeURIComponent(card.dataset.id);
+        }
+      });
+
+      renderShell();
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('deleted') === '1') ui.toast('记录已删除');
+    })();
+  </script>
+</body>
+</html>

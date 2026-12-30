@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>油迹 · 我的</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./shared/base.css">
+  <link rel="stylesheet" href="./shared/pages.css">
+  <link rel="stylesheet" href="./shared/vehicle.css">
+</head>
+<body class="page-body" data-page="profile">
+  <div class="app-page">
+    <header class="status-bar" data-status-bar></header>
+    <main class="page-main" id="profileMain"></main>
+    <div data-bottom-nav data-active="profile"></div>
+  </div>
+
+  <script src="./shared/core.js"></script>
+  <script src="./shared/ui.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const YJ = window.YJ;
+      const fmt = YJ.fmt, esc = YJ.esc, icon = YJ.icon, ui = YJ.ui, en = YJ.energy;
+      const root = document.getElementById('profileMain');
+      const vehicleType = YJ.vehicle.getType();
+      const isEv = vehicleType === 'ev';
+      const isHybrid = vehicleType === 'hybrid';
+
+      const THEMES = [
+        { key: 'paper', label: '纸张', swatches: ['swatch-paper', 'swatch-paper2', 'swatch-paper3'] },
+        { key: 'night', label: '夜路', swatches: ['swatch-night', 'swatch-night2', 'swatch-night3'] },
+        { key: 'system', label: '跟随系统', swatches: ['swatch-auto', 'swatch-auto2', 'swatch-auto3'] }
+      ];
+
+      function calcCopy() {
+        if (isEv) {
+          return '<p><b>单次电耗</b> = 本次充电量 ÷（本次里程 − 上次里程）× 100，单位 kWh/100km。</p>' +
+            '<p><b>平均电耗</b> = Σ有效区间充电量 ÷ Σ有效区间里程 × 100，不是简单算术平均。</p>' +
+            '<p><b>每公里电费</b> = Σ有效区间金额 ÷ Σ同批区间里程。</p>' +
+            '<p>首条记录作为起点，不计算单次电耗。建议在相近电量区间补能。</p>';
+        }
+        if (isHybrid) {
+          return '<p><b>单次油耗 / 电耗</b> = 本次加油量或充电量 ÷（本次里程 − 上次里程）× 100。</p>' +
+            '<p><b>平均油耗 / 平均电耗</b> 分别按各自有效区间加权计算。</p>' +
+            '<p><b>每公里综合成本</b> = Σ有效区间总花费 ÷ Σ同批区间里程。</p>' +
+            '<p>首条记录作为起点，不计算单次能耗。</p>';
+        }
+        return '<p><b>单次油耗</b> = 本次加油量 ÷（本次里程 − 上次里程）× 100，单位 L/100km。</p>' +
+          '<p><b>平均油耗</b> = Σ有效区间加油量 ÷ Σ有效区间里程 × 100，不是简单算术平均。</p>' +
+          '<p><b>每公里油费</b> = Σ有效区间金额 ÷ Σ同批区间里程。</p>' +
+          '<p>首条记录作为起点，不计算单次油耗。建议每次加油时加满。</p>';
+      }
+
+      function showUpdateResult(result) {
+        if (result.status === 'available') {
+          ui.openSheet({
+            title: '发现新版本 v' + result.version,
+            subtitle: (result.notes ? result.notes + ' ' : '') + '当前版本 v' + result.currentVersion + '，可前往下载更新。',
+            actions: [
+              { label: '立即更新', icon: 'download', primary: true, onClick: function () { window.open(result.downloadUrl, '_blank', 'noopener'); } },
+              { label: '稍后再说', icon: 'close', onClick: function () {} }
+            ]
+          });
+          return;
+        }
+        if (result.status === 'not-configured') {
+          ui.openSheet({
+            title: '已是最新版本',
+            subtitle: '当前版本 v' + result.currentVersion + '。在线更新接口已预留，接入更新服务后，可在这里检查、下载并安装新版本。',
+            actions: [{ label: '知道了', icon: 'check', primary: true, onClick: function () {} }]
+          });
+          return;
+        }
+        if (result.status === 'up-to-date') {
+          ui.openSheet({
+            title: '已是最新版本',
+            subtitle: '当前版本 v' + result.currentVersion + '，无需更新。',
+            actions: [{ label: '知道了', icon: 'check', primary: true, onClick: function () {} }]
+          });
+          return;
+        }
+        ui.openSheet({
+          title: '暂时无法检查更新',
+          subtitle: (result.message || '请稍后重试') + '。当前版本 v' + result.currentVersion + '。',
+          actions: [{ label: '知道了', icon: 'check', primary: true, onClick: function () {} }]
+        });
+      }
+
+      function render() {
+        const snap = YJ.Store.snapshot();
+        const s = snap.summary;
+        const meta = YJ.vehicle.meta();
+        const pref = YJ.theme.getPref();
+        const countLabel = isEv ? '次充电' : isHybrid ? '次补能' : '次加油';
+
+        const vehicleOptions = Object.keys(YJ.vehicle.types).map(function (key) {
+          const t = YJ.vehicle.types[key];
+          return '<button type="button" class="vehicle-option' + (key === vehicleType ? ' is-active' : '') + '" data-vehicle-option="' + key + '">' +
+            icon(t.icon, 19) + '<strong>' + t.label + '</strong><small>' + t.desc + '</small></button>';
+        }).join('');
+
+        const themeOptions = THEMES.map(function (t) {
+          return '<button type="button" class="theme-option' + (pref === t.key ? ' is-active' : '') + '" data-theme-pref="' + t.key + '">' +
+            '<span class="theme-swatch"><i class="' + t.swatches[0] + '"></i><i class="' + t.swatches[1] + '"></i><i class="' + t.swatches[2] + '"></i></span>' +
+            '<span>' + t.label + '</span></button>';
+        }).join('');
+
+        root.innerHTML = ui.topbar() +
+          '<div class="page-heading"><p class="eyebrow">车辆与偏好</p><h1>我的油迹</h1>' +
+          '<p class="sub">管理车型、数据与应用更新。</p></div>' +
+
+          '<section class="profile-card" aria-label="当前车辆">' +
+          '<span class="profile-emblem">' + icon(meta.icon, 22) + '</span>' +
+          '<div class="profile-copy"><h2>我的车辆</h2><p>当前车型：' + meta.label + ' · ' + meta.hint + '</p></div>' +
+          '<span class="profile-tag">' + meta.label + '</span></section>' +
+
+          '<section class="pref-card" aria-label="车辆类型" style="margin-top:14px">' +
+          '<div class="pref-head"><h2>车辆类型</h2><span>切换后展示对应补能内容</span></div>' +
+          '<div class="vehicle-options">' + vehicleOptions + '</div>' +
+          '</section>' +
+
+          '<section class="storage-card" aria-label="数据概览">' +
+          '<div class="storage-head"><div><h2>数据概览</h2><span>' + s.invoiceCount + ' 张发票 · ' + s.count + ' ' + countLabel + '</span></div>' +
+          '<div class="storage-figure"><strong>' + fmt.money(s.totalCost) + '</strong><small>累计花费</small></div></div>' +
+          '<div class="data-stats">' +
+          '<div class="data-stat"><span>累计里程</span><strong>' + fmt.num(s.totalDistance, 0) + '<small>km</small></strong></div>' +
+          '<div class="data-stat"><span>累计补能</span><strong>' + s.count + '<small>次</small></strong></div>' +
+          '<div class="data-stat"><span>发票</span><strong>' + s.invoiceCount + '<small>张</small></strong></div>' +
+          '</div></section>' +
+
+          '<section class="pref-card" aria-label="外观主题">' +
+          '<div class="pref-head"><h2>外观主题</h2><span>纸张 / 夜路</span></div>' +
+          '<div class="theme-switch">' + themeOptions + '</div></section>' +
+
+          '<section class="action-card" aria-label="应用与数据">' +
+          '<button type="button" class="action-row ripple" id="resetDemoBtn">' +
+          '<span class="action-ic">' + icon('sparkles', 17) + '</span>' +
+          '<span class="action-copy"><strong>重新载入示例数据</strong><span>恢复当前车型的示例记录与发票</span></span>' +
+          '<span class="action-tail">' + icon('chevronRight', 15) + '</span></button>' +
+          '<button type="button" class="action-row ripple" id="updateBtn">' +
+          '<span class="action-ic">' + icon('download', 17) + '</span>' +
+          '<span class="action-copy"><strong>应用更新</strong><span>当前版本 v' + YJ.update.currentVersion + ' · 检查在线更新</span></span>' +
+          '<span class="action-tail">检查' + icon('chevronRight', 15) + '</span></button>' +
+          '<button type="button" class="action-row ripple" id="cloudSyncBtn">' +
+          '<span class="action-ic">' + icon('cloud', 17) + '</span>' +
+          '<span class="action-copy"><strong>云备份与同步</strong><span>接口已预留，后续版本开放</span></span>' +
+          '<span class="action-tail">规划中' + icon('chevronRight', 15) + '</span></button>' +
+          '<button type="button" class="action-row is-danger ripple" id="clearDataBtn">' +
+          '<span class="action-ic">' + icon('trash', 17) + '</span>' +
+          '<span class="action-copy"><strong>清空当前车型数据</strong><span>移除该车型全部补能记录与发票</span></span>' +
+          '<span class="action-tail">' + icon('chevronRight', 15) + '</span></button>' +
+          '</section>' +
+
+          '<details class="calc-card"><summary>能耗是怎么算的？' + icon('chevronDown', 16) + '</summary>' +
+          '<div class="calc-body">' + calcCopy() + '</div></details>' +
+
+          '<div class="profile-foot"><strong>油迹 YOUJI</strong>原型 v' + YJ.update.currentVersion + ' · 所有内容仅用于交互演示</div>';
+
+        // 车辆类型切换
+        root.querySelectorAll('[data-vehicle-option]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const key = btn.dataset.vehicleOption;
+            if (key === vehicleType) return;
+            YJ.vehicle.setType(key);
+            window.location.reload();
+          });
+        });
+
+        // 主题切换
+        root.querySelectorAll('[data-theme-pref]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const key = btn.dataset.themePref;
+            YJ.theme.setPref(key);
+            root.querySelectorAll('[data-theme-pref]').forEach(function (b) {
+              b.classList.toggle('is-active', b === btn);
+            });
+            const label = THEMES.filter(function (t) { return t.key === key; })[0].label;
+            ui.toast('已切换为「' + label + '」主题');
+          });
+        });
+
+        // 重置示例
+        document.getElementById('resetDemoBtn').addEventListener('click', function () {
+          function doReset() {
+            const count = YJ.Store.resetDemo();
+            ui.toast('已载入 ' + count + ' 条示例记录');
+            render();
+          }
+          if (YJ.Store.snapshot().list.length === 0) { doReset(); return; }
+          ui.confirm({
+            title: '重新载入示例数据？',
+            desc: '将用当前车型的示例记录与示例发票替换现有数据，现有记录会被清除且无法恢复。',
+            confirmText: '替换为示例',
+            danger: true
+          }).then(function (ok) { if (ok) doReset(); });
+        });
+
+        // 检查更新
+        document.getElementById('updateBtn').addEventListener('click', function () {
+          YJ.update.checkForUpdate().then(showUpdateResult);
+        });
+
+        // 云同步说明
+        document.getElementById('cloudSyncBtn').addEventListener('click', function () {
+          ui.openSheet({
+            title: '云备份与同步（规划中）',
+            subtitle: '数据层已预留同步接口，后续版本可接入账号与多端同步；当前版本暂不提供云备份。',
+            actions: [{ label: '知道了', icon: 'check', primary: true, onClick: function () {} }]
+          });
+        });
+
+        // 清空当前车型数据
+        document.getElementById('clearDataBtn').addEventListener('click', function () {
+          if (YJ.Store.snapshot().list.length === 0) { ui.toast('当前车型还没有记录'); return; }
+          ui.confirm({
+            title: '清空当前车型数据？',
+            desc: '当前车型的全部补能记录与发票图片都会被移除，且无法恢复。',
+            confirmText: '清空全部',
+            danger: true
+          }).then(function (ok) {
+            if (!ok) return;
+            YJ.Store.clear();
+            ui.toast('已清空当前车型数据');
+            render();
+          });
+        });
+      }
+
+      window.addEventListener('youji:themechange', function () {
+        const pref = YJ.theme.getPref();
+        root.querySelectorAll('[data-theme-pref]').forEach(function (b) {
+          b.classList.toggle('is-active', b.dataset.themePref === pref);
+        });
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

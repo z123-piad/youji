@@ -1,0 +1,118 @@
+/* 油迹原型 · 桌面展示外壳 */
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('./fonts/instrument-sans-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body.shell-body {
+  min-height: 100vh;
+  font-family: 'Instrument Sans', 'HarmonyOS Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  color: #151816;
+  background:
+    radial-gradient(50% 50% at 8% 6%, rgba(31, 90, 71, .06), transparent 70%),
+    radial-gradient(45% 55% at 96% 96%, rgba(31, 90, 71, .05), transparent 70%),
+    #ECEDE9;
+  position: relative;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+.stage {
+  position: relative; z-index: 1;
+  max-width: 1360px; min-height: 100vh; margin: 0 auto;
+  padding: 28px 48px;
+  display: grid; grid-template-columns: minmax(270px, 340px) auto minmax(250px, 286px);
+  gap: clamp(28px, 4vw, 64px); align-items: center; justify-content: center;
+}
+.poster { max-width: 340px; }
+.poster-kicker {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 11.5px; font-weight: 500; color: #1F5A47; margin-bottom: 24px;
+}
+.poster-kicker::before { content: ""; width: 18px; height: 1px; background: #1F5A47; opacity: .55; }
+.poster-brand { display: flex; align-items: center; gap: 11px; margin-bottom: 30px; }
+.poster-mark {
+  width: 34px; height: 34px; border-radius: 10px; background: #171A18; color: #F3F3F0;
+  display: grid; place-items: center;
+}
+.poster-brand strong { font-size: 15.5px; letter-spacing: .03em; font-weight: 700; display: block; }
+.poster-brand small { display: block; font-size: 9.5px; letter-spacing: .14em; color: #7A817C; margin-top: 3px; font-weight: 500; }
+.poster h1 {
+  font-size: clamp(46px, 4.5vw, 64px); line-height: 1.08; letter-spacing: -.045em;
+  font-weight: 700; margin: 0 0 22px; color: #151816;
+}
+.poster h1 span { color: #1F5A47; }
+.poster-desc { font-size: 13.5px; line-height: 1.85; color: #6E756F; max-width: 310px; margin: 0; }
+.palette { display: flex; gap: 14px; margin-top: 34px; flex-wrap: wrap; }
+.palette-item { display: flex; flex-direction: column; gap: 7px; font-size: 10px; color: #7A817C; }
+.palette-dot { width: 24px; height: 24px; border-radius: 7px; box-shadow: inset 0 0 0 1px rgba(21, 24, 22, .08); display: block; }
+.poster-meta { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 28px; }
+.poster-meta span { font-size: 10.5px; font-weight: 500; color: #5C635E; border: 1px solid #DADDD7; padding: 6px 10px; border-radius: 8px; background: rgba(255, 255, 255, .5); }
+
+.device {
+  position: relative; width: 414px; height: min(868px, calc(100vh - 44px)); padding: 12px;
+  border-radius: 50px; background: linear-gradient(145deg, #2C302D 0%, #171A18 55%, #0F1110 100%);
+  box-shadow: 0 50px 90px -36px rgba(15, 20, 16, .6), 0 0 0 1px rgba(15, 20, 16, .35), inset 0 0 0 5px #0A0C0B, inset 0 1px 0 rgba(255, 255, 255, .16);
+  flex: 0 0 auto;
+}
+.device::before, .device::after { content: ""; position: absolute; background: linear-gradient(90deg, #151816, #2A2E2B); }
+.device::before { right: -3px; top: 176px; width: 4px; height: 68px; border-radius: 0 3px 3px 0; }
+.device::after { left: -3px; top: 150px; width: 4px; height: 46px; border-radius: 3px 0 0 3px; box-shadow: 0 62px 0 #1B1E1C; }
+.screen { position: relative; width: 390px; height: 100%; border-radius: 38px; overflow: hidden; background: #F3F3F0; }
+.app-frame { display: block; width: 100%; height: 100%; border: 0; background: #F3F3F0; transition: opacity .2s ease; }
+.camera-hole { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 10px; height: 10px; border-radius: 50%; background: #050706; box-shadow: 0 0 0 1px rgba(255, 255, 255, .07); z-index: 10; pointer-events: none; }
+
+.notes {
+  background: #FFFFFF; border: 1px solid #E0E3DD; border-radius: 22px;
+  padding: 20px 16px 18px; box-shadow: 0 28px 60px -42px rgba(15, 20, 16, .35);
+}
+.notes-kicker { font-size: 10px; font-weight: 500; color: #1F5A47; margin-bottom: 5px; }
+.notes h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; color: #151816; }
+.screen-list { margin-top: 14px; display: flex; flex-direction: column; gap: 2px; }
+.screen-btn {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px;
+  border-radius: 10px; border: 1px solid transparent; background: transparent;
+  color: #646B66; text-align: left; cursor: pointer; font-family: inherit;
+  transition: background .16s ease, color .16s ease, transform .16s ease;
+}
+.screen-btn:hover { background: #F5F6F2; transform: translateX(2px); }
+.screen-btn.is-active { background: #EDF3EF; color: #1F5A47; }
+.screen-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .4; flex: 0 0 5px; }
+.screen-btn.is-active .screen-dot { opacity: 1; }
+.screen-copy { flex: 1; min-width: 0; }
+.screen-copy strong { display: block; font-size: 12.5px; font-weight: 600; }
+.screen-copy span { display: block; font-size: 9.5px; opacity: .55; margin-top: 2px; font-weight: 400; }
+.screen-btn > svg { opacity: .45; flex: 0 0 auto; }
+.screen-btn.is-active > svg { opacity: .9; }
+.shell-theme { margin-top: 16px; padding-top: 15px; border-top: 1px solid #E8EAE5; }
+.shell-theme-label { font-size: 10.5px; color: #7A817C; font-weight: 500; }
+.shell-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin-top: 8px; padding: 3px; border-radius: 10px; background: #F4F5F1; border: 1px solid #E8EAE5; }
+.shell-seg button { height: 30px; border: none; border-radius: 7px; background: transparent; color: #6E756F; font-size: 10.5px; font-weight: 500; cursor: pointer; font-family: inherit; transition: background .16s ease, color .16s ease; }
+.shell-seg button:hover { color: #151816; }
+.shell-seg button.is-active { background: #171A18; color: #FFFFFF; font-weight: 600; }
+.shell-hint { display: flex; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #E8EAE5; font-size: 10.5px; line-height: 1.75; color: #7A817C; }
+.shell-hint svg { color: #1F5A47; flex: 0 0 auto; margin-top: 2px; }
+.shell-hint b { color: #3F4541; font-weight: 600; }
+
+@media (max-width: 1180px) {
+  .stage { grid-template-columns: minmax(250px, 320px) auto; gap: 40px; padding: 24px 32px; }
+  .notes { display: none; }
+}
+@media (max-width: 880px) {
+  body.shell-body { overflow: hidden; background: #F3F3F0; }
+  .stage { display: block; padding: 0; max-width: none; min-height: 100vh; }
+  .poster { display: none; }
+  .device { width: 100vw; height: 100vh; max-width: none; padding: 0; border-radius: 0; background: #F3F3F0; box-shadow: none; }
+  .device::before, .device::after { display: none; }
+  .screen { width: 100%; height: 100%; border-radius: 0; }
+  .camera-hole { display: none; }
+}
+@media (max-height: 560px) and (min-width: 881px) {
+  .stage { padding: 10px 32px; }
+  .poster h1 { font-size: 38px; }
+  .palette, .poster-meta { display: none; }
+}

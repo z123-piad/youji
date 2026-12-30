@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>油迹 YOUJI · 原生 Android 高保真原型</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <meta name="description" content="油迹：离线优先的移动端油耗记录 App 高保真交互原型。">
+  <link rel="stylesheet" href="./shared/shell.css">
+</head>
+<body class="shell-body">
+  <main class="stage">
+    <section class="poster" aria-label="项目介绍">
+      <div class="poster-kicker">原生 Android · 离线优先</div>
+      <div class="poster-brand">
+        <span class="poster-mark">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5S12 5 12 4c0 1-2 3.5-4 5.5S5 13 5 15a7 7 0 0 0 7 7Z"/></svg>
+        </span>
+        <div><strong>油迹 YOUJI</strong><small>油耗记录 · 交互原型</small></div>
+      </div>
+      <h1>每一滴，<br><span>都算数。</span></h1>
+      <p class="poster-desc">一款面向纯油、混动与纯电车型的能耗记录应用。记下里程、油量、电量与发票，把每一程，变成看得懂的轨迹。</p>
+      <div class="palette" aria-label="设计配色">
+        <div class="palette-item"><span class="palette-dot" style="background:#1F5A47"></span>松绿</div>
+        <div class="palette-item"><span class="palette-dot" style="background:#171A18"></span>墨黑</div>
+        <div class="palette-item"><span class="palette-dot" style="background:#F3F3F0"></span>纸白</div>
+        <div class="palette-item"><span class="palette-dot" style="background:#FFFFFF"></span>纯白</div>
+        <div class="palette-item"><span class="palette-dot" style="background:#B54532"></span>砖红</div>
+      </div>
+      <div class="poster-meta">
+        <span>6 个界面</span><span>三种车型</span><span>深浅主题</span>
+      </div>
+    </section>
+
+    <div class="device" aria-label="Android 手机原型">
+      <div class="screen">
+        <div class="camera-hole" aria-hidden="true"></div>
+        <iframe id="appFrame" class="app-frame" src="./home.html" title="油迹 App 交互原型"></iframe>
+      </div>
+    </div>
+
+    <aside class="notes" aria-label="原型导览">
+      <div class="notes-kicker">页面导览</div>
+      <h2>六个界面</h2>
+      <div class="screen-list" id="screenList"></div>
+
+      <div class="shell-theme">
+        <div class="shell-theme-label">应用主题</div>
+        <div class="shell-seg" id="shellTheme" role="group" aria-label="切换原型主题">
+          <button type="button" data-theme="paper" class="is-active">纸张</button>
+          <button type="button" data-theme="night">夜路</button>
+          <button type="button" data-theme="system">跟随系统</button>
+        </div>
+      </div>
+
+      <div class="shell-hint">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+        <div><b>在手机里可真实操作。</b>右上角切换纯油 / 混动 / 纯电；新增、编辑、删除、搜索、上传发票与切换主题都可以直接体验。</div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="./shared/shell.js"></script>
+</body>
+</html>

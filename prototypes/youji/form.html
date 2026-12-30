@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>油迹 · 记一笔补能</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./shared/base.css">
+  <link rel="stylesheet" href="./shared/pages.css">
+  <link rel="stylesheet" href="./shared/vehicle.css">
+</head>
+<body class="page-body" data-page="form">
+  <div class="app-page">
+    <header class="status-bar" data-status-bar></header>
+    <main class="page-main subpage">
+      <div class="sub-topbar">
+        <button type="button" class="icon-btn ripple" id="backBtn" aria-label="返回"></button>
+        <div class="sub-title"><strong id="topTitle">记一笔</strong><span>补能记录</span></div>
+        <button type="button" class="text-btn" id="demoFillBtn">填入示例</button>
+      </div>
+
+      <div class="form-heading">
+        <p class="eyebrow" id="formEyebrow">新的补能记录</p>
+        <h1 id="formTitle">记一笔补能</h1>
+        <p class="sub" id="formSub">记下里程与能量，下一次补能就能算出真实能耗。</p>
+      </div>
+
+      <form id="recordForm" novalidate>
+        <section class="form-card">
+          <div class="form-card-head">
+            <h2 id="secTimeStation">这次补能</h2>
+            <span class="hint-pill">带 * 为必填</span>
+          </div>
+
+          <div class="segment-switch" id="energyTypeSwitch" role="group" aria-label="选择补能类型" style="display:none; margin:0 0 14px">
+            <button type="button" class="segment-option" data-energy-type="fuel"></button>
+            <button type="button" class="segment-option" data-energy-type="electric"></button>
+          </div>
+
+          <div class="field" data-field="fueledAt">
+            <label for="fueledAt" id="timeLabel">加油时间 *</label>
+            <div class="input-shell">
+              <span class="lead-icon" data-icon="calendar"></span>
+              <input type="datetime-local" id="fueledAt" name="fueledAt" required>
+            </div>
+            <p class="field-error" data-error="fueledAt"></p>
+          </div>
+          <div class="field" data-field="station">
+            <label for="station" id="stationLabel">加油站 *</label>
+            <div class="input-shell">
+              <span class="lead-icon" data-icon="mapPin"></span>
+              <input id="station" name="station" placeholder="例如：中国石化 · 滨江路站" maxlength="30" autocomplete="off">
+            </div>
+            <p class="field-error" data-error="station"></p>
+            <div class="suggest-chips" id="stationSuggest"></div>
+          </div>
+        </section>
+
+        <section class="form-card">
+          <div class="form-card-head">
+            <h2 id="energyCardTitle">里程与油量</h2>
+            <span class="hint-pill" id="odoHint">上次 29,055.0 km</span>
+          </div>
+          <div class="field-grid">
+            <div class="field" data-field="odometer">
+              <label for="odometer" id="odometerLabel">里程表读数 * <small>km</small></label>
+              <div class="input-shell input-shell--num">
+                <input id="odometer" name="odometer" inputmode="decimal" placeholder="29455.0" autocomplete="off">
+                <span class="unit">km</span>
+              </div>
+              <p class="field-error" data-error="odometer"></p>
+            </div>
+            <div class="field" data-field="volume">
+              <label for="volume" id="volumeLabel">加油量 * <small>L</small></label>
+              <div class="input-shell input-shell--num">
+                <input id="volume" name="volume" inputmode="decimal" placeholder="35.50" autocomplete="off">
+                <span class="unit" id="volumeUnit">L</span>
+              </div>
+              <p class="field-error" data-error="volume"></p>
+            </div>
+          </div>
+          <div id="chargeModeField" style="display:none">
+            <div class="field" style="margin-top:13px;margin-bottom:0">
+              <label>充电方式</label>
+              <div class="charge-mode-grid" id="chargeModeGrid" role="group" aria-label="充电方式">
+                <button type="button" class="charge-mode-chip" data-charge-mode="fast">快充</button>
+                <button type="button" class="charge-mode-chip" data-charge-mode="slow">慢充</button>
+                <button type="button" class="charge-mode-chip" data-charge-mode="home">家充</button>
+              </div>
+            </div>
+          </div>
+          <div class="calc-banner" id="calcBanner" style="margin-top:13px">
+            <span id="calcIcon"></span>
+            <span id="calcText">填写里程与能量，自动估算这一段能耗</span>
+          </div>
+        </section>
+
+        <section class="form-card">
+          <div class="form-card-head">
+            <h2 data-icon-title="wallet">费用</h2>
+            <span class="hint-pill">填两项，自动算第三项</span>
+          </div>
+          <div class="field-grid">
+            <div class="field" data-field="unitPrice">
+              <label for="unitPrice" id="unitPriceLabel">单价 <small>元/L · 选填<span class="auto-flag">自动</span></small></label>
+              <div class="input-shell input-shell--num">
+                <span class="lead-icon">¥</span>
+                <input id="unitPrice" name="unitPrice" inputmode="decimal" placeholder="7.80" autocomplete="off">
+              </div>
+              <p class="field-error" data-error="unitPrice"></p>
+            </div>
+            <div class="field" data-field="totalAmount">
+              <label for="totalAmount" id="totalAmountLabel">总金额 <small>元 · 选填<span class="auto-flag">自动</span></small></label>
+              <div class="input-shell input-shell--num">
+                <span class="lead-icon">¥</span>
+                <input id="totalAmount" name="totalAmount" inputmode="decimal" placeholder="276.90" autocomplete="off">
+              </div>
+              <p class="field-error" data-error="totalAmount"></p>
+            </div>
+          </div>
+        </section>
+
+        <section class="form-card">
+          <div class="form-card-head">
+            <h2 data-icon-title="pencil">备注</h2>
+            <span class="hint-pill"><span id="noteCount">0</span>/200</span>
+          </div>
+          <div class="field">
+            <textarea id="note" name="note" maxlength="200" rows="2" placeholder="路况、油品、充电体验或当时的心情…"></textarea>
+          </div>
+        </section>
+
+        <section class="form-card">
+          <div class="form-card-head">
+            <h2 data-icon-title="receipt">发票凭证</h2>
+            <span class="hint-pill">选填 · 可拍照或相册</span>
+          </div>
+          <div id="invoiceArea"></div>
+          <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+          <input type="file" id="galleryInput" accept="image/*" hidden>
+        </section>
+      </form>
+    </main>
+
+    <div class="sticky-save">
+      <div class="save-total"><span>本次合计</span><strong id="saveTotal">—</strong></div>
+      <button type="submit" form="recordForm" class="save-btn ripple" id="saveBtn"><span id="saveBtnLabel">保存记录</span><span id="saveBtnIcon"></span></button>
+    </div>
+  </div>
+
+  <script src="./shared/core.js"></script>
+  <script src="./shared/ui.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const YJ = window.YJ;
+      const fmt = YJ.fmt, esc = YJ.esc, icon = YJ.icon, ui = YJ.ui, en = YJ.energy;
+      const $ = function (id) { return document.getElementById(id); };
+      const form = $('recordForm');
+      const params = new URLSearchParams(window.location.search);
+      const editId = params.get('id') || null;
+      const existing = editId ? YJ.Store.get(editId) : null;
+      const vehicleType = YJ.vehicle.getType();
+      const isEv = vehicleType === 'ev';
+      const isHybrid = vehicleType === 'hybrid';
+
+      let currentEnergy = isEv ? 'electric' : (isHybrid && existing ? en.typeOf(existing) : 'fuel');
+      let chargeMode = (existing && existing.chargeMode) || 'fast';
+      let pendingImage = existing && existing.invoice ? existing.invoice : null;
+      let dirty = false;
+      let saving = false;
+      let priceTouched = !!(existing && existing.unitPrice != null);
+      let amountTouched = !!(existing && existing.totalAmount != null);
+
+      $('backBtn').innerHTML = icon('arrowLeft', 20);
+      $('saveBtnIcon').innerHTML = icon('arrowRight', 18);
+      document.querySelectorAll('[data-icon]').forEach(function (el) { el.innerHTML = icon(el.dataset.icon, 18); });
+      document.querySelectorAll('[data-icon-title]').forEach(function (el) {
+        el.insertAdjacentHTML('afterbegin', icon(el.dataset.iconTitle, 16));
+      });
+      $('calcIcon').innerHTML = icon(isEv ? 'zap' : 'gauge', 16);
+
+      if (editId && !existing) {
+        $('formTitle').textContent = '记录不存在';
+        $('formSub').textContent = '这条记录可能已被删除，返回列表重新选择。';
+        form.style.display = 'none';
+        document.querySelector('.sticky-save').style.display = 'none';
+        $('backBtn').addEventListener('click', function () { window.location.href = './records.html'; });
+        return;
+      }
+
+      if (existing) {
+        $('topTitle').textContent = '编辑记录';
+        $('formEyebrow').textContent = '调整这条记录';
+        $('formTitle').textContent = '编辑补能';
+        $('formSub').textContent = '修改后会重新计算相邻区间的能耗。';
+        $('demoFillBtn').style.display = 'none';
+        $('saveBtnLabel').textContent = '保存修改';
+        $('fueledAt').value = YJ.date.inputValue(existing.fueledAt);
+        $('station').value = existing.station;
+        $('odometer').value = String(existing.odometer);
+        $('volume').value = String(en.amountOf(existing));
+        $('unitPrice').value = existing.unitPrice != null ? String(existing.unitPrice) : '';
+        $('totalAmount').value = existing.totalAmount != null ? String(existing.totalAmount) : '';
+        $('note').value = existing.note || '';
+      } else {
+        $('fueledAt').value = YJ.date.nowInputValue();
+      }
+
+      function parseNum(raw) {
+        const t = String(raw || '').trim();
+        if (!t) return null;
+        const n = Number(t);
+        return isFinite(n) ? n : null;
+      }
+      function decimals(raw) {
+        const m = String(raw || '').trim().match(/\.(\d+)$/);
+        return m ? m[1].length : 0;
+      }
+      function isElectric() { return currentEnergy === 'electric'; }
+
+      function otherRecords() {
+        return YJ.Store.all().filter(function (r) { return r.id !== editId; })
+          .sort(function (a, b) { return new Date(a.fueledAt) - new Date(b.fueledAt); });
+      }
+
+      function getNeighbors(timeStr) {
+        const t = new Date(timeStr).getTime();
+        const result = { prev: null, next: null, sameTime: null };
+        if (!isFinite(t)) return result;
+        const targetMinute = Math.floor(t / 60000);
+        otherRecords().forEach(function (r) {
+          const rt = new Date(r.fueledAt).getTime();
+          if (Math.floor(rt / 60000) === targetMinute) {
+            result.sameTime = result.sameTime || r;
+          } else if (rt < t) {
+            result.prev = r;
+          } else if (rt > t && !result.next) {
+            result.next = r;
+          }
+        });
+        return result;
+      }
+
+      function stationOptions(electric) {
+        return electric
+          ? ['特来电 · 滨江充电站', '星星充电 · 万象城站', '家充 · 地下车位']
+          : ['中国石化 · 滨江路站', '中国石油 · 望江东路站', '壳牌 · 绕城东站'];
+      }
+
+      function renderSuggestions() {
+        $('stationSuggest').innerHTML = stationOptions(isElectric()).map(function (name) {
+          return '<button type="button" class="suggest-chip" data-station="' + esc(name) + '">' + esc(name) + '</button>';
+        }).join('');
+      }
+
+      function updateDynamicUI() {
+        const electric = isElectric();
+        const energyLabel = electric ? '充电' : '加油';
+        const energyName = electric ? '电' : '油';
+        $('topTitle').textContent = existing ? '编辑记录' : '记一笔';
+        $('secTimeStation').textContent = '这次' + energyLabel;
+        $('timeLabel').textContent = energyLabel + '时间 *';
+        $('stationLabel').textContent = (electric ? '充电站' : '加油站') + ' *';
+        $('station').placeholder = electric ? '例如：特来电 · 滨江充电站' : '例如：中国石化 · 滨江路站';
+        $('energyCardTitle').innerHTML = icon(electric ? 'battery' : 'gauge', 16) + '里程与' + (electric ? '电量' : '油量');
+        $('volumeLabel').innerHTML = (electric ? '充电量' : '加油量') + ' * <small>' + (electric ? 'kWh' : 'L') + '</small>';
+        $('volumeUnit').textContent = electric ? 'kWh' : 'L';
+        $('volume').placeholder = electric ? '42.50' : '35.50';
+        $('unitPriceLabel').innerHTML = (electric ? '电价' : '单价') + ' <small>' + (electric ? '元/kWh' : '元/L') + ' · 选填<span class="auto-flag">自动</span></small>';
+        $('unitPrice').placeholder = electric ? '1.25' : '7.80';
+        $('totalAmount').placeholder = electric ? '53.13' : '276.90';
+        $('chargeModeField').style.display = electric ? 'block' : 'none';
+        $('energyTypeSwitch').style.display = isHybrid ? 'grid' : 'none';
+        $('energyTypeSwitch').querySelectorAll('[data-energy-type]').forEach(function (btn) {
+          const t = btn.dataset.energyType;
+          btn.classList.toggle('is-active', t === currentEnergy);
+          btn.innerHTML = icon(t === 'electric' ? 'zap' : 'fuel', 16) + (t === 'electric' ? '充电' : '加油');
+        });
+        $('chargeModeGrid').querySelectorAll('[data-charge-mode]').forEach(function (btn) {
+          btn.classList.toggle('is-active', btn.dataset.chargeMode === chargeMode);
+        });
+        renderSuggestions();
+      }
+
+      function updateOdoHint() {
+        const tRaw = $('fueledAt').value;
+        const hint = $('odoHint');
+        if (!tRaw) { hint.textContent = '等待补能时间'; return; }
+        const nb = getNeighbors(tRaw);
+        if (nb.prev && nb.next) hint.textContent = fmt.odoShort(nb.prev.odometer) + ' – ' + fmt.odoShort(nb.next.odometer) + ' km';
+        else if (nb.prev) hint.textContent = '上次 ' + fmt.odometer(nb.prev.odometer) + ' km';
+        else if (nb.next) hint.textContent = '下次 ' + fmt.odometer(nb.next.odometer) + ' km';
+        else hint.textContent = '首次记录 · 起点';
+      }
+
+      function updateCalc() {
+        updateOdoHint();
+        const electric = isElectric();
+        const banner = $('calcBanner');
+        const text = $('calcText');
+        const odo = parseNum($('odometer').value);
+        const vol = parseNum($('volume').value);
+        const tRaw = $('fueledAt').value;
+        banner.classList.remove('is-good', 'is-warn');
+        if (!isFinite(odo) || odo === null) {
+          text.textContent = '填写里程与' + (electric ? '充电量' : '油量') + '，自动估算这一段' + (electric ? '电耗' : '油耗');
+          return;
+        }
+        const nb = tRaw ? getNeighbors(tRaw) : { prev: null, next: null, sameTime: null };
+        if (nb.sameTime) {
+          banner.classList.add('is-warn');
+          text.textContent = '这个时间已有一条记录，请调整补能时间';
+          return;
+        }
+        if (nb.prev && odo <= nb.prev.odometer) {
+          banner.classList.add('is-warn');
+          text.textContent = '里程应大于上次读数 ' + fmt.odometer(nb.prev.odometer) + ' km';
+          return;
+        }
+        if (nb.next && odo >= nb.next.odometer) {
+          banner.classList.add('is-warn');
+          text.textContent = '里程应小于下次读数 ' + fmt.odometer(nb.next.odometer) + ' km';
+          return;
+        }
+        if (!nb.prev) {
+          if (vol !== null && vol > 0) {
+            banner.classList.add('is-good');
+            text.textContent = '起点记录 · 再记一次' + (electric ? '充电' : '加油') + '后计算单次' + (electric ? '电耗' : '油耗');
+          } else {
+            text.textContent = '起点记录 · 填写' + (electric ? '充电量' : '油量') + '后可保存';
+          }
+          return;
+        }
+        const dist = odo - nb.prev.odometer;
+        if (vol !== null && vol > 0) {
+          banner.classList.add('is-good');
+          text.textContent = '距上次行驶 ' + fmt.num(dist, 1) + ' km · 预计单次' + (electric ? '电耗 ' : '油耗 ') + fmt.consumption(vol / dist * 100) + ' ' + en.consumptionUnit(currentEnergy);
+        } else {
+          text.textContent = '距上次行驶 ' + fmt.num(dist, 1) + ' km · 再填写' + (electric ? '充电量' : '油量');
+        }
+      }
+
+      function updateSaveTotal() {
+        const amount = parseNum($('totalAmount').value);
+        $('saveTotal').textContent = amount !== null && amount > 0 ? fmt.money(amount) : '—';
+      }
+
+      function setAuto(name, on) {
+        const field = document.querySelector('.field[data-field="' + name + '"]');
+        if (field) field.classList.toggle('is-auto', !!on);
+      }
+
+      function onVolumeInput() {
+        const vol = parseNum($('volume').value);
+        if (vol === null || vol <= 0) return;
+        if (priceTouched && !amountTouched) {
+          const price = parseNum($('unitPrice').value);
+          if (price !== null && price > 0) {
+            $('totalAmount').value = String(YJ.roundTo(vol * price, 2));
+            setAuto('totalAmount', true);
+            clearFieldError('totalAmount');
+          }
+        } else if (amountTouched && !priceTouched) {
+          const amount = parseNum($('totalAmount').value);
+          if (amount !== null && amount > 0) {
+            $('unitPrice').value = String(YJ.roundTo(amount / vol, 3));
+            setAuto('unitPrice', true);
+            clearFieldError('unitPrice');
+          }
+        }
+        updateSaveTotal();
+      }
+
+      function clearFieldError(name) {
+        const err = form.querySelector('[data-error="' + name + '"]');
+        if (err) { err.textContent = ''; err.classList.remove('is-visible'); }
+        const field = form.querySelector('.field[data-field="' + name + '"]');
+        if (field) {
+          const shell = field.querySelector('.input-shell');
+          if (shell) shell.classList.remove('is-error');
+        }
+      }
+      function setFieldError(name, message) {
+        const err = form.querySelector('[data-error="' + name + '"]');
+        if (err) { err.textContent = message; err.classList.add('is-visible'); }
+        const field = form.querySelector('.field[data-field="' + name + '"]');
+        if (field) {
+          const shell = field.querySelector('.input-shell');
+          if (shell) shell.classList.add('is-error');
+        }
+      }
+      function clearAllErrors() {
+        form.querySelectorAll('.field-error').forEach(function (e) { e.textContent = ''; e.classList.remove('is-visible'); });
+        form.querySelectorAll('.input-shell').forEach(function (s) { s.classList.remove('is-error'); });
+      }
+
+      function updateNoteCount() { $('noteCount').textContent = String($('note').value.length); }
+
+      function renderInvoice(errorMsg) {
+        const area = $('invoiceArea');
+        const electric = isElectric();
+        if (pendingImage) {
+          area.innerHTML = '<div class="invoice-preview">' +
+            '<div class="invoice-thumb"><img src="' + pendingImage + '" alt="发票预览"><span class="invoice-state">已关联</span></div>' +
+            '<div class="invoice-side"><div><strong>发票图片</strong><p>保存后会关联到这条记录，可随时查看。支持 JPG / PNG / HEIC。</p></div>' +
+            '<div class="invoice-actions">' +
+            '<button type="button" data-pick="camera">' + icon('camera', 13) + '重拍</button>' +
+            '<button type="button" data-pick="gallery">' + icon('image', 13) + '换图</button>' +
+            '<button type="button" class="is-danger" id="removeInvoiceBtn">' + icon('trash', 13) + '移除</button>' +
+            '</div></div></div>' +
+            '<div class="invoice-error" id="invoiceError"' + (errorMsg ? '' : ' style="display:none"') + '>' + esc(errorMsg || '') + '</div>';
+        } else {
+          area.innerHTML = '<div class="invoice-picker">' +
+            '<div class="picker-art">' + icon(electric ? 'zap' : 'receipt', 22) + '</div>' +
+            '<div class="picker-copy"><strong>添加' + (electric ? '充电' : '加油') + '发票</strong><span>支持 JPG / PNG / HEIC，最大 12 MB</span></div>' +
+            '<div class="picker-actions">' +
+            '<button type="button" class="btn-soft ripple" data-pick="camera">' + icon('camera', 15) + '拍照</button>' +
+            '<button type="button" class="btn-soft ripple" data-pick="gallery">' + icon('image', 15) + '从相册选择</button>' +
+            '</div>' +
+            '<button type="button" class="picker-sample" id="sampleInvoiceBtn">没有现成发票？使用示例发票</button>' +
+            '</div>' +
+            '<div class="invoice-error" id="invoiceError"' + (errorMsg ? '' : ' style="display:none"') + '>' + esc(errorMsg || '') + '</div>';
+        }
+      }
+
+      function setInvoiceError(msg) {
+        const el = $('invoiceError');
+        if (!el) return;
+        el.textContent = msg || '';
+        el.style.display = msg ? 'block' : 'none';
+      }
+
+      function sampleInvoiceData() {
+        const tRaw = $('fueledAt').value;
+        const electric = isElectric();
+        const vol = parseNum($('volume').value) || (electric ? 42.5 : 35.5);
+        const price = parseNum($('unitPrice').value) || (electric ? 1.25 : 7.8);
+        const amount = parseNum($('totalAmount').value) || YJ.roundTo(vol * price, 2);
+        const rec = {
+          fueledAt: tRaw ? new Date(tRaw).toISOString() : new Date().toISOString(),
+          station: $('station').value.trim() || (electric ? '特来电 · 滨江充电站' : '中国石化 · 滨江路站'),
+          energyType: currentEnergy,
+          volume: electric ? 0 : vol,
+          energyKwh: electric ? vol : 0,
+          unitPrice: price,
+          totalAmount: amount,
+          chargeMode: electric ? chargeMode : null,
+          odometer: parseNum($('odometer').value) || 29455
+        };
+        return YJ.invoice.dataUrl(rec, 'YJDEMO' + (existing ? String(existing.id).replace(/\D/g, '') : '01'));
+      }
+
+      function compressImage(file) {
+        return new Promise(function (resolve, reject) {
+          if (!file) { reject(new Error('没有选择图片')); return; }
+          if (file.type && file.type.indexOf('image/') !== 0 && !/\.(heic|heif)$/i.test(file.name || '')) {
+            reject(new Error('请选择 JPG、PNG 或 WebP 图片')); return;
+          }
+          if (file.size > 12 * 1024 * 1024) {
+            reject(new Error('图片不能超过 12 MB，请压缩后重试')); return;
+          }
+          const reader = new FileReader();
+          reader.onerror = function () { reject(new Error('图片读取失败，请重试')); };
+          reader.onload = function () {
+            const img = new Image();
+            img.onerror = function () { reject(new Error('无法读取这张图片，请换一张 JPG / PNG 图片')); };
+            img.onload = function () {
+              try {
+                const maxEdge = 1200;
+                const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
+                const w = Math.max(1, Math.round(img.naturalWidth * scale));
+                const h = Math.max(1, Math.round(img.naturalHeight * scale));
+                const canvas = document.createElement('canvas');
+                canvas.width = w; canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, w, h);
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(img, 0, 0, w, h);
+                resolve(canvas.toDataURL('image/jpeg', 0.82));
+              } catch (err) {
+                reject(new Error('图片处理失败，请重试'));
+              }
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function handleFile(file) {
+        if (!file) return;
+        setInvoiceError('正在读取并压缩图片…');
+        compressImage(file).then(function (dataUrl) {
+          pendingImage = dataUrl;
+          dirty = true;
+          renderInvoice();
+          ui.toast('发票已关联，保存后写入记录');
+        }).catch(function (err) {
+          const msg = err && err.message ? err.message : '图片处理失败，请重试';
+          setInvoiceError(msg);
+          ui.toast(msg, 'error');
+        });
+      }
+
+      function setEnergyType(type) {
+        if (type === currentEnergy) return;
+        currentEnergy = type;
+        priceTouched = false;
+        amountTouched = false;
+        $('volume').value = '';
+        $('unitPrice').value = '';
+        $('totalAmount').value = '';
+        $('station').value = '';
+        chargeMode = 'fast';
+        dirty = true;
+        clearAllErrors();
+        setAuto('unitPrice', false);
+        setAuto('totalAmount', false);
+        updateDynamicUI();
+        updateCalc();
+        updateSaveTotal();
+        renderInvoice();
+      }
+
+      // ---------- 事件绑定 ----------
+      $('energyTypeSwitch').addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-energy-type]');
+        if (!btn) return;
+        setEnergyType(btn.dataset.energyType);
+      });
+
+      $('chargeModeGrid').addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-charge-mode]');
+        if (!btn) return;
+        chargeMode = btn.dataset.chargeMode;
+        dirty = true;
+        $('chargeModeGrid').querySelectorAll('[data-charge-mode]').forEach(function (b) {
+          b.classList.toggle('is-active', b === btn);
+        });
+      });
+
+      form.addEventListener('input', function (e) {
+        const id = e.target.id;
+        dirty = true;
+        if (id !== 'note') clearFieldError(id);
+        if (id === 'note') updateNoteCount();
+
+        if (id === 'fueledAt') updateCalc();
+        if (id === 'odometer') updateCalc();
+        if (id === 'volume') { onVolumeInput(); updateCalc(); }
+        if (id === 'unitPrice') {
+          priceTouched = $('unitPrice').value.trim() !== '';
+          setAuto('unitPrice', false);
+          const vol = parseNum($('volume').value);
+          const price = parseNum($('unitPrice').value);
+          if (!amountTouched && vol !== null && vol > 0 && price !== null && price > 0) {
+            $('totalAmount').value = String(YJ.roundTo(vol * price, 2));
+            setAuto('totalAmount', true);
+            clearFieldError('totalAmount');
+          }
+          updateSaveTotal();
+        }
+        if (id === 'totalAmount') {
+          amountTouched = $('totalAmount').value.trim() !== '';
+          setAuto('totalAmount', false);
+          const vol = parseNum($('volume').value);
+          const amount = parseNum($('totalAmount').value);
+          if (!priceTouched && vol !== null && vol > 0 && amount !== null && amount > 0) {
+            $('unitPrice').value = String(YJ.roundTo(amount / vol, 3));
+            setAuto('unitPrice', true);
+            clearFieldError('unitPrice');
+          }
+          updateSaveTotal();
+        }
+      });
+
+      form.addEventListener('change', function (e) {
+        if (e.target.id === 'fueledAt') updateCalc();
+      });
+
+      $('stationSuggest').addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-station]');
+        if (!btn) return;
+        $('station').value = btn.dataset.station;
+        dirty = true;
+        clearFieldError('station');
+      });
+
+      $('invoiceArea').addEventListener('click', function (e) {
+        const pick = e.target.closest('[data-pick]');
+        if (pick) {
+          if (pick.dataset.pick === 'camera') $('cameraInput').click();
+          else $('galleryInput').click();
+          return;
+        }
+        if (e.target.closest('#removeInvoiceBtn')) {
+          pendingImage = null;
+          dirty = true;
+          renderInvoice();
+          return;
+        }
+        if (e.target.closest('#sampleInvoiceBtn')) {
+          pendingImage = sampleInvoiceData();
+          dirty = true;
+          renderInvoice();
+          ui.toast('已使用示例发票');
+        }
+      });
+      $('cameraInput').addEventListener('change', function (e) {
+        handleFile(e.target.files && e.target.files[0]);
+        e.target.value = '';
+      });
+      $('galleryInput').addEventListener('change', function (e) {
+        handleFile(e.target.files && e.target.files[0]);
+        e.target.value = '';
+      });
+
+      $('demoFillBtn').addEventListener('click', function () {
+        const latest = otherRecords().slice(-1)[0];
+        const electric = isElectric();
+        $('fueledAt').value = YJ.date.nowInputValue();
+        $('station').value = electric ? '特来电 · 滨江充电站' : '中国石化 · 滨江路站';
+        $('odometer').value = latest ? String(YJ.roundTo(latest.odometer + 386, 1)) : '1000';
+        $('volume').value = electric ? '42.5' : '35.5';
+        $('unitPrice').value = electric ? '1.25' : '7.8';
+        $('totalAmount').value = electric ? '53.13' : '276.9';
+        if (electric) { chargeMode = 'fast'; }
+        priceTouched = true; amountTouched = false;
+        setAuto('unitPrice', false);
+        setAuto('totalAmount', true);
+        $('note').value = electric ? '公共快充，补至 80%' : '下班顺路加满，胎压正常';
+        pendingImage = sampleInvoiceData();
+        dirty = true;
+        clearAllErrors();
+        updateNoteCount();
+        updateDynamicUI();
+        updateCalc();
+        updateSaveTotal();
+        renderInvoice();
+        ui.toast('已填入示例，可直接保存');
+      });
+
+      $('backBtn').addEventListener('click', function () {
+        const fallback = existing ? './detail.html?id=' + encodeURIComponent(existing.id) : './records.html';
+        if (!dirty) { ui.goBack(fallback); return; }
+        ui.confirm({
+          title: '放弃这次编辑？',
+          desc: '当前填写的内容还没有保存，离开后将不会保留。',
+          confirmText: '放弃编辑',
+          cancelText: '继续填写',
+          danger: true
+        }).then(function (ok) { if (ok) ui.goBack(fallback); });
+      });
+
+      function validate() {
+        const electric = isElectric();
+        const energyName = electric ? '充电量' : '油量';
+        const errors = {};
+        const values = {
+          fueledAt: $('fueledAt').value,
+          station: $('station').value.trim(),
+          odometer: $('odometer').value.trim(),
+          volume: $('volume').value.trim(),
+          unitPrice: $('unitPrice').value.trim(),
+          totalAmount: $('totalAmount').value.trim(),
+          note: $('note').value.trim()
+        };
+
+        const t = new Date(values.fueledAt).getTime();
+        if (!values.fueledAt || !isFinite(t)) errors.fueledAt = '请选择补能时间';
+        else if (t > Date.now() + 2 * 60 * 1000) errors.fueledAt = '补能时间不能晚于现在';
+
+        if (!values.station) errors.station = '请填写' + (electric ? '充电站' : '加油站') + '名称';
+        else if (values.station.length > 30) errors.station = '站点名称最多 30 个字';
+
+        const odo = Number(values.odometer);
+        if (!values.odometer) errors.odometer = '请填写里程表读数';
+        else if (!isFinite(odo)) errors.odometer = '请输入有效的数字';
+        else if (odo < 0) errors.odometer = '里程表读数不能小于 0';
+        else if (odo > 9999999) errors.odometer = '里程表读数不能超过 9,999,999 km';
+        else if (decimals(values.odometer) > 1) errors.odometer = '里程表读数最多保留 1 位小数';
+
+        const vol = Number(values.volume);
+        if (!values.volume) errors.volume = '请填写' + energyName;
+        else if (!isFinite(vol)) errors.volume = '请输入有效的数字';
+        else if (vol <= 0) errors.volume = energyName + '必须大于 0';
+        else if (vol > 500) errors.volume = energyName + '不能超过 500 ' + (electric ? 'kWh' : 'L');
+        else if (decimals(values.volume) > 2) errors.volume = energyName + '最多保留 2 位小数';
+
+        let price = null;
+        if (values.unitPrice) {
+          price = Number(values.unitPrice);
+          if (!isFinite(price)) errors.unitPrice = '请输入有效的数字';
+          else if (price <= 0) errors.unitPrice = (electric ? '电价' : '单价') + '必须大于 0';
+          else if (price > 99.999) errors.unitPrice = (electric ? '电价' : '单价') + '不能超过 99.999 元';
+          else if (decimals(values.unitPrice) > 3) errors.unitPrice = (electric ? '电价' : '单价') + '最多保留 3 位小数';
+        }
+
+        let amount = null;
+        if (values.totalAmount) {
+          amount = Number(values.totalAmount);
+          if (!isFinite(amount)) errors.totalAmount = '请输入有效的数字';
+          else if (amount <= 0) errors.totalAmount = '总金额必须大于 0';
+          else if (amount > 999999.99) errors.totalAmount = '总金额超出可记录范围';
+          else if (decimals(values.totalAmount) > 2) errors.totalAmount = '总金额最多保留 2 位小数';
+        }
+
+        if (values.note.length > 200) errors.note = '备注最多 200 个字';
+
+        if (!errors.fueledAt && !errors.odometer) {
+          const nb = getNeighbors(values.fueledAt);
+          if (nb.sameTime) {
+            errors.fueledAt = '这个时间已有一条记录，请调整补能时间';
+          } else if (nb.prev && odo <= nb.prev.odometer) {
+            errors.odometer = '应大于上次读数 ' + fmt.odometer(nb.prev.odometer) + ' km';
+          } else if (nb.next && odo >= nb.next.odometer) {
+            errors.odometer = '应小于下次读数 ' + fmt.odometer(nb.next.odometer) + ' km';
+          }
+        }
+
+        return { errors: errors, values: values, odo: odo, vol: vol, price: price, amount: amount, t: t };
+      }
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (saving) return;
+        clearAllErrors();
+        const res = validate();
+        const keys = Object.keys(res.errors);
+        if (keys.length) {
+          keys.forEach(function (k) { setFieldError(k, res.errors[k]); });
+          const first = form.querySelector('.field-error.is-visible');
+          if (first && first.closest('.field')) first.closest('.field').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          ui.toast('请检查标红的字段', 'error');
+          return;
+        }
+        saving = true;
+        $('saveBtn').disabled = true;
+        try {
+          const electric = isElectric();
+          const record = Object.assign({}, existing || {}, {
+            fueledAt: new Date(res.values.fueledAt).toISOString(),
+            station: res.values.station,
+            odometer: res.odo,
+            energyType: currentEnergy,
+            volume: electric ? 0 : res.vol,
+            energyKwh: electric ? res.vol : 0,
+            unitPrice: res.price,
+            totalAmount: res.amount,
+            chargeMode: electric ? chargeMode : null,
+            note: res.values.note,
+            invoice: pendingImage
+          });
+          const saved = YJ.Store.save(record);
+          dirty = false;
+          ui.toast('已保存');
+          setTimeout(function () {
+            window.location.href = './detail.html?id=' + encodeURIComponent(saved.id) + '&saved=1';
+          }, 180);
+        } catch (err) {
+          saving = false;
+          $('saveBtn').disabled = false;
+          ui.toast(err && err.message === 'STORAGE_FULL' ? '存储空间不足，请移除部分发票后重试' : '保存失败，请重试', 'error');
+        }
+      });
+
+      // 初始化
+      updateDynamicUI();
+      updateNoteCount();
+      updateCalc();
+      updateSaveTotal();
+      renderInvoice();
+      if (existing) {
+        if (existing.unitPrice != null) setAuto('unitPrice', false);
+        if (existing.totalAmount != null) setAuto('totalAmount', false);
+      }
+    })();
+  </script>
+</body>
+</html>

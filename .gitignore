@@ -1,0 +1,17 @@
+node_modules
+dist
+dist-ssr
+*.local
+.vite
+coverage
+playwright-report
+test-results
+.DS_Store
+.gradle
+.kotlin
+build
+app/build
+local.properties
+*.iml
+.idea
+build-*.log

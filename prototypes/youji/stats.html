@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>油迹 · 统计</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./shared/base.css">
+  <link rel="stylesheet" href="./shared/pages.css">
+  <link rel="stylesheet" href="./shared/vehicle.css">
+</head>
+<body class="page-body" data-page="stats">
+  <div class="app-page">
+    <header class="status-bar" data-status-bar></header>
+    <main class="page-main" id="statsMain"></main>
+    <div data-bottom-nav data-active="stats"></div>
+  </div>
+
+  <script src="./shared/core.js"></script>
+  <script src="./shared/ui.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const YJ = window.YJ;
+      const fmt = YJ.fmt, esc = YJ.esc, icon = YJ.icon, ui = YJ.ui, en = YJ.energy;
+      const root = document.getElementById('statsMain');
+      const vehicleType = YJ.vehicle.getType();
+      const isEv = vehicleType === 'ev';
+      const isHybrid = vehicleType === 'hybrid';
+      const chartOptions = isHybrid
+        ? [{ key: 'fuel', label: '油耗' }, { key: 'ev', label: '电耗' }, { key: 'cost', label: '费用' }]
+        : isEv
+          ? [{ key: 'ev', label: '电耗' }, { key: 'cost', label: '电费' }]
+          : [{ key: 'fuel', label: '油耗' }, { key: 'cost', label: '油费' }];
+      let snapshot = YJ.Store.snapshot();
+      let chartMetric = chartOptions[0].key;
+      let selectedIndex = null;
+
+      function metricValue(d, metric) {
+        if (metric === 'fuel') return d.fuelConsumption;
+        if (metric === 'ev') return d.evConsumption;
+        return d.cost;
+      }
+      function metricUnit(metric) {
+        return metric === 'fuel' ? 'L' : metric === 'ev' ? 'kWh' : '';
+      }
+      function metricLegend(metric) {
+        if (metric === 'fuel') return '当月有效行程加权油耗';
+        if (metric === 'ev') return '当月有效行程加权电耗';
+        return isHybrid ? '当月加油与充电总金额' : isEv ? '当月充电总金额' : '当月加油总金额';
+      }
+      function metricValueText(value, metric) {
+        if (value === null || value === undefined) return '--';
+        if (metric === 'cost') return fmt.money(value);
+        return fmt.consumption(value) + ' ' + en.consumptionUnit(metric === 'fuel' ? 'fuel' : 'electric');
+      }
+
+      function emptyMarkup() {
+        return ui.topbar() +
+          '<div class="page-heading"><p class="eyebrow">行驶账本</p><h1>每一程，都看得见</h1></div>' +
+          '<div class="empty-state"><div class="ticket-art"><div class="art-back"></div><div class="art-front">' +
+          '<div class="art-line w40"></div><div class="art-line w70"></div><div class="art-line w55"></div><div class="art-line w40"></div><div class="art-total"></div></div>' +
+          '<div class="art-drop">' + icon(isEv ? 'zap' : isHybrid ? 'leaf' : 'stats', 18) + '</div></div>' +
+          '<h2>还没有可以统计的数据</h2><p>至少记录两次补能，油迹就能算出平均' + (isEv ? '电耗' : '油耗') + '、单次能耗与月度趋势。</p>' +
+          '<div class="empty-actions">' +
+          '<a class="btn btn--primary ripple" href="./form.html">' + icon('plus', 17) + '记一笔补能</a>' +
+          '<button type="button" class="btn ripple" id="statsDemoBtn">' + icon('sparkles', 16) + '载入示例数据</button>' +
+          '</div></div>';
+      }
+
+      function energyTag(type) {
+        return '<span class="energy-tag energy-tag--' + type + '">' + icon(en.icon(type), 10) + en.shortLabel(type) + '</span>';
+      }
+
+      function fullMarkup(snap) {
+        const s = snap.summary;
+        const mainType = isEv ? 'electric' : 'fuel';
+        const mainAvg = isEv ? s.averageEvConsumption : s.averageConsumption;
+        const mainLabel = isEv ? '平均电耗' : '平均油耗';
+        const mainUnit = en.consumptionUnit(mainType);
+        const best = s.bestId ? snap.list.filter(function (x) { return x.id === s.bestId; })[0] : null;
+        const worst = s.worstId ? snap.list.filter(function (x) { return x.id === s.worstId; })[0] : null;
+        const bestDate = best ? YJ.date.parts(best.fueledAt) : null;
+        const worstDate = worst ? YJ.date.parts(worst.fueledAt) : null;
+        const vs = s.latestVsAverage;
+        const vsText = vs === null ? '等待更多记录' : (Math.abs(vs) < 0.05 ? '与平均持平' : fmt.signed(vs) + ' 较平均');
+        const latestText = s.latestConsumption !== null
+          ? (isEv ? '最近一次 ' : '最近 ') + fmt.consumption(s.latestConsumption) + ' ' + en.consumptionUnit(s.latestEnergyType)
+          : '等待更多记录';
+
+        const scoreFootLeft = isHybrid
+          ? '平均电耗 ' + (s.averageEvConsumption !== null ? fmt.consumption(s.averageEvConsumption) + ' ' + en.consumptionUnit('electric') : '--')
+          : (isEv ? '最近一次 ' + (s.latestConsumption !== null ? fmt.consumption(s.latestConsumption) : '--') : '最近一箱 ' + (s.latestFuelConsumption !== null ? fmt.consumption(s.latestFuelConsumption) : '--'));
+        const scoreFootRight = isHybrid ? latestText : vsText;
+
+        const insight = s.segmentCount === 0
+          ? '<div class="insight-banner">' + icon(isEv ? 'zap' : 'droplet', 18) +
+            '<div><strong>还差一次补能。</strong>现有 1 条起点记录，再记一次补能就能算出第一段' + (isEv ? '电耗' : '油耗') + '和平均值。</div>' +
+            '<a href="./form.html">去记录' + icon('arrowUpRight', 14) + '</a></div>'
+          : '';
+
+        const maxCount = Math.max.apply(null, snap.stations.map(function (x) { return x.count; }).concat([1]));
+        const stationRows = snap.stations.slice(0, 3).map(function (st, i) {
+          const pct = Math.max(16, Math.round(st.count / maxCount * 100));
+          return '<div class="station-row"><div class="station-top">' +
+            '<span class="station-rank">' + String(i + 1).padStart(2, '0') + '</span>' +
+            (isHybrid ? energyTag(st.energyType) : '') +
+            '<span class="station-name">' + esc(st.station) + '</span>' +
+            '<span class="station-count">' + st.count + ' 次</span></div>' +
+            '<div class="station-track"><div class="station-fill" style="width:' + pct + '%"></div></div>' +
+            '<div class="station-meta"><span>均价 ' + (st.avgPrice !== null ? fmt.price(st.avgPrice) + '/' + st.unit : '—') + '</span><span>累计 ' + fmt.money(st.cost) + '</span></div></div>';
+        }).join('');
+
+        const costKpiLabel = isEv ? '每公里电费' : isHybrid ? '每公里综合成本' : '每公里油费';
+        const bestLabel = isEv ? '最省一次' : '最省一箱';
+        const worstLabel = isEv ? '最费一次' : '最费一箱';
+        const countLabel = isEv ? '次充电' : isHybrid ? '次补能' : '次加油';
+        const stationTitle = isEv ? '常去的充电站' : isHybrid ? '常用补能站' : '常去的油站';
+        const calcText = isEv
+          ? '单次电耗 = 本次充电量 ÷ 与上次的里程差 × 100；平均电耗按有效区间加权计算。首条记录作为起点。'
+          : isHybrid
+            ? '油耗与电耗分别按对应补能记录和相邻里程差估算；综合成本按所有有效区间的花费与里程计算。'
+            : '单次油耗 = 本次加油量 ÷ 与上次的里程差 × 100；平均油耗按有效区间加权计算。首条记录作为起点。';
+
+        return ui.topbar() +
+          '<div class="page-heading"><p class="eyebrow">行驶账本</p><h1>每一程，都看得见</h1>' +
+          '<p class="sub">共 ' + s.count + ' ' + countLabel + '，累计行驶 ' + fmt.num(s.totalDistance, 0) + ' km。</p></div>' +
+          insight +
+
+          '<section class="score-card" aria-label="' + mainLabel + '">' +
+          '<div class="score-top"><span class="score-label">' + mainLabel + '</span><span class="score-badge">' + s.segmentCount + ' 段有效行程</span></div>' +
+          '<div class="score-main"><strong>' + (mainAvg !== null ? fmt.consumption(mainAvg) : '--') + '</strong><span>' + mainUnit + '</span></div>' +
+          '<div class="score-foot"><span>' + scoreFootLeft + '</span><span>' + scoreFootRight + '</span></div>' +
+          '</section>' +
+
+          '<div class="kpi-grid">' +
+          '<div class="kpi-card"><span>' + costKpiLabel + '</span><strong>' + (s.averageCostPerKm !== null ? fmt.money(s.averageCostPerKm) : '--') + '</strong><small>按有效区间估算</small></div>' +
+          '<div class="kpi-card"><span>' + bestLabel + '</span><strong>' + (best ? fmt.consumption(best.consumption) : '--') + '</strong><small>' + (bestDate ? bestDate.month + bestDate.day + '日 · ' + bestDate.weekday : '等待更多数据') + '</small></div>' +
+          '<div class="kpi-card"><span>' + worstLabel + '</span><strong>' + (worst ? fmt.consumption(worst.consumption) : '--') + '</strong><small>' + (worstDate ? worstDate.month + worstDate.day + '日 · ' + worstDate.weekday : '等待更多数据') + '</small></div>' +
+          '</div>' +
+
+          '<section class="chart-card" aria-label="月度走势">' +
+          '<div class="chart-head"><div><h2>月度走势</h2><p>按补能时间归集 · 最近 ' + Math.min(snap.monthly.length, 5) + ' 个月</p></div>' +
+          '<div class="segmented" role="group" aria-label="切换趋势指标">' +
+          chartOptions.map(function (opt) {
+            return '<button type="button" data-metric="' + opt.key + '" class="' + (chartMetric === opt.key ? 'is-active' : '') + '">' + opt.label + '</button>';
+          }).join('') +
+          '</div></div>' +
+          '<div class="chart-stage" id="chartStage"></div>' +
+          '<div class="chart-foot"><span><i class="legend-dot"></i><span id="chartLegend">' + metricLegend(chartMetric) + '</span></span><span id="chartSummary"></span></div>' +
+          '</section>' +
+
+          '<section class="station-card" aria-label="常用站点">' +
+          '<div class="station-card-head"><h2>' + stationTitle + '</h2><span>' + snap.stations.length + ' 个站点</span></div>' +
+          (stationRows || '<p class="sub">还没有站点数据</p>') +
+          '</section>' +
+
+          '<div class="info-note"><span class="local-icon">' + icon('info', 18) + '</span>' +
+          '<div><strong>统计口径</strong><p>' + calcText + '</p></div></div>';
+      }
+
+      function niceMax(v) {
+        if (v <= 0) return 1;
+        const exp = Math.floor(Math.log10(v));
+        const f = v / Math.pow(10, exp);
+        let nice;
+        if (f <= 1) nice = 1; else if (f <= 2) nice = 2; else if (f <= 2.5) nice = 2.5; else if (f <= 5) nice = 5; else nice = 10;
+        return nice * Math.pow(10, exp);
+      }
+      function compact(v) {
+        if (v >= 10000) return (v / 10000).toFixed(v % 10000 === 0 ? 0 : 1) + '万';
+        if (v >= 1000) return (v / 1000).toFixed(v % 1000 === 0 ? 0 : 1) + 'k';
+        return fmt.flex(v, v < 10 ? 1 : 0);
+      }
+
+      function renderChart() {
+        const stage = document.getElementById('chartStage');
+        if (!stage) return;
+        const data = snapshot.monthly.slice(-5);
+        const metric = chartMetric;
+        const isCost = metric === 'cost';
+        const W = 318, H = 190, padL = 30, padR = 12, padT = 26, padB = 28;
+        const plotW = W - padL - padR, plotH = H - padT - padB, baseline = padT + plotH;
+
+        if (data.length === 0) {
+          stage.innerHTML = '<div class="empty-inline" style="margin-top:0"><p style="margin:0">记录补能后，这里会出现月度趋势。</p></div>';
+          return;
+        }
+        if (selectedIndex === null || selectedIndex >= data.length || selectedIndex < 0) selectedIndex = data.length - 1;
+
+        const values = data.map(function (d) { return metricValue(d, metric); });
+        const numeric = values.filter(function (v) { return v !== null && v !== undefined && v > 0; });
+        if (numeric.length === 0) {
+          stage.innerHTML = '<div class="empty-inline" style="margin-top:0"><p style="margin:0">' + (metric === 'cost' ? '填写费用后，这里会出现月度花费。' : '再记一次补能，就能看到' + (metric === 'fuel' ? '油耗' : '电耗') + '趋势。') + '</p></div>';
+          return;
+        }
+
+        const xFor = function (i) { return data.length === 1 ? padL + plotW / 2 : padL + (i / (data.length - 1)) * plotW; };
+        let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="近 ' + data.length + ' 个月' + chartOptions.filter(function (o) { return o.key === metric; })[0].label + '趋势图">';
+
+        if (!isCost) {
+          const rawMin = Math.min.apply(null, numeric);
+          const rawMax = Math.max.apply(null, numeric);
+          let domMin = Math.floor((rawMin - 0.3) * 2) / 2;
+          let domMax = Math.ceil((rawMax + 0.3) * 2) / 2;
+          if (domMax - domMin < 1) domMax = domMin + 1;
+          if (domMin < 0) domMin = 0;
+          const yFor = function (v) { return padT + (domMax - v) / (domMax - domMin) * plotH; };
+
+          for (let i = 0; i < 3; i++) {
+            const val = domMin + (domMax - domMin) * (1 - i / 2);
+            const y = yFor(val);
+            svg += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="var(--chart-grid)" stroke-width="1.2" stroke-dasharray="' + (i === 2 ? '' : '3 6') + '"/>' +
+              '<text x="' + (padL - 7) + '" y="' + (y + 3.2).toFixed(1) + '" text-anchor="end" class="chart-axis-text">' + val.toFixed(1) + '</text>';
+          }
+
+          const pts = [];
+          data.forEach(function (d, i) {
+            const value = metricValue(d, metric);
+            if (value !== null && value > 0) pts.push({ x: xFor(i), y: yFor(value), value: value, i: i, d: d });
+          });
+          if (pts.length) {
+            let line = 'M ' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1);
+            for (let i = 1; i < pts.length; i++) {
+              const p0 = pts[i - 1], p1 = pts[i];
+              const cx = (p0.x + p1.x) / 2;
+              line += ' C ' + cx.toFixed(1) + ' ' + p0.y.toFixed(1) + ', ' + cx.toFixed(1) + ' ' + p1.y.toFixed(1) + ', ' + p1.x.toFixed(1) + ' ' + p1.y.toFixed(1);
+            }
+            const area = line + ' L ' + pts[pts.length - 1].x.toFixed(1) + ' ' + baseline + ' L ' + pts[0].x.toFixed(1) + ' ' + baseline + ' Z';
+            svg += '<defs><linearGradient id="trendArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".16"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>' +
+              '<path d="' + area + '" fill="url(#trendArea)"/>' +
+              (pts.length > 1 ? '<path d="' + line + '" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' : '');
+          }
+
+          data.forEach(function (d, i) {
+            const isSel = i === selectedIndex;
+            svg += '<text x="' + xFor(i).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" class="chart-x-text' + (isSel ? ' is-active' : '') + '">' + d.label + '</text>';
+          });
+
+          pts.forEach(function (p) {
+            const isSel = p.i === selectedIndex;
+            svg += '<g data-point="' + p.i + '" style="cursor:pointer">' +
+              '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="15" fill="transparent"/>' +
+              '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + (isSel ? 5.4 : 4) + '" fill="' + (isSel ? 'var(--accent)' : 'var(--surface)') + '" stroke="var(--accent)" stroke-width="2.2"/></g>';
+          });
+
+          const sel = pts.filter(function (p) { return p.i === selectedIndex; })[0];
+          if (sel) {
+            const label = sel.d.label + ' ' + fmt.consumption(sel.value) + ' ' + metricUnit(metric);
+            const tw = metric === 'fuel' ? 74 : 84, tx = W - padR - tw, ty = 2;
+            svg += '<g><rect x="' + tx.toFixed(1) + '" y="' + ty.toFixed(1) + '" width="' + tw + '" height="21" rx="7" fill="var(--ink)"/>' +
+              '<text x="' + (tx + tw / 2).toFixed(1) + '" y="' + (ty + 14).toFixed(1) + '" text-anchor="middle" class="chart-tip-text">' + label + '</text></g>';
+          }
+          const lastVal = metricValue(data[data.length - 1], metric);
+          const sumEl = document.getElementById('chartSummary');
+          if (sumEl) sumEl.textContent = lastVal !== null ? '最新 ' + fmt.consumption(lastVal) + ' ' + en.consumptionUnit(metric === 'fuel' ? 'fuel' : 'electric') : '暂无';
+        } else {
+          const rawMax = Math.max.apply(null, numeric);
+          const domMax = niceMax(rawMax * 1.18);
+          const yFor = function (v) { return padT + (domMax - v) / domMax * plotH; };
+
+          for (let i = 0; i < 3; i++) {
+            const val = domMax * (1 - i / 2);
+            const y = yFor(val);
+            svg += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="var(--chart-grid)" stroke-width="1.2" stroke-dasharray="' + (i === 2 ? '' : '3 6') + '"/>' +
+              '<text x="' + (padL - 7) + '" y="' + (y + 3.2).toFixed(1) + '" text-anchor="end" class="chart-axis-text">' + compact(val) + '</text>';
+          }
+
+          const band = plotW / data.length;
+          const barW = Math.min(34, band * 0.48);
+          data.forEach(function (d, i) {
+            const isSel = i === selectedIndex;
+            const x = padL + i * band + (band - barW) / 2;
+            const val = d.cost;
+            const h = val > 0 ? Math.max(3, (val / domMax) * plotH) : 0;
+            const y = baseline - h;
+            if (h > 0) {
+              svg += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="7" fill="var(--accent)" opacity="' + (isSel ? '1' : '.18') + '"/>';
+            }
+            svg += '<rect data-point="' + i + '" x="' + (padL + i * band).toFixed(1) + '" y="' + padT + '" width="' + band.toFixed(1) + '" height="' + plotH + '" fill="transparent" style="cursor:pointer"/>' +
+              '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" class="chart-x-text' + (isSel ? ' is-active' : '') + '">' + d.label + '</text>';
+          });
+
+          const selData = data[selectedIndex];
+          if (selData && selData.cost > 0) {
+            const label = selData.label + ' ' + (selData.cost >= 1000 ? (selData.cost / 1000).toFixed(2) + 'k' : fmt.num(selData.cost, 0));
+            const tw = 74, tx = W - padR - tw, ty = 2;
+            svg += '<g style="pointer-events:none"><rect x="' + tx.toFixed(1) + '" y="' + ty.toFixed(1) + '" width="' + tw + '" height="21" rx="7" fill="var(--ink)"/>' +
+              '<text x="' + (tx + tw / 2).toFixed(1) + '" y="' + (ty + 14).toFixed(1) + '" text-anchor="middle" class="chart-tip-text">' + label + '</text></g>';
+          }
+          const sumEl = document.getElementById('chartSummary');
+          if (sumEl) sumEl.textContent = '合计 ' + fmt.money(data.reduce(function (s, d) { return s + d.cost; }, 0));
+        }
+
+        svg += '</svg>';
+        stage.innerHTML = svg;
+        stage.querySelectorAll('[data-point]').forEach(function (el) {
+          el.addEventListener('click', function () {
+            selectedIndex = Number(el.dataset.point);
+            renderChart();
+          });
+        });
+      }
+
+      function mount() {
+        snapshot = YJ.Store.snapshot();
+        if (snapshot.list.length === 0) {
+          root.innerHTML = emptyMarkup();
+          const demoBtn = document.getElementById('statsDemoBtn');
+          if (demoBtn) demoBtn.addEventListener('click', function () {
+            const count = YJ.Store.resetDemo();
+            ui.toast('已载入 ' + count + ' 条示例记录');
+            selectedIndex = null;
+            mount();
+          });
+          return;
+        }
+        selectedIndex = null;
+        root.innerHTML = fullMarkup(snapshot);
+        renderChart();
+        root.querySelectorAll('[data-metric]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            chartMetric = btn.dataset.metric;
+            selectedIndex = null;
+            root.querySelectorAll('[data-metric]').forEach(function (b) { b.classList.toggle('is-active', b === btn); });
+            const legend = document.getElementById('chartLegend');
+            if (legend) legend.textContent = metricLegend(chartMetric);
+            renderChart();
+          });
+        });
+      }
+
+      mount();
+    })();
+  </script>
+</body>
+</html>

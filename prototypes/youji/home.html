@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>油迹 · 概览</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./shared/base.css">
+  <link rel="stylesheet" href="./shared/pages.css">
+  <link rel="stylesheet" href="./shared/vehicle.css">
+</head>
+<body class="page-body" data-page="home">
+  <div class="app-page">
+    <header class="status-bar" data-status-bar></header>
+    <main class="page-main" id="homeMain"></main>
+    <div data-bottom-nav data-active="home"></div>
+  </div>
+
+  <script src="./shared/core.js"></script>
+  <script src="./shared/ui.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const YJ = window.YJ;
+      const fmt = YJ.fmt, esc = YJ.esc, icon = YJ.icon, ui = YJ.ui, en = YJ.energy;
+      const root = document.getElementById('homeMain');
+      const vehicleType = YJ.vehicle.getType();
+      const isEv = vehicleType === 'ev';
+      const isHybrid = vehicleType === 'hybrid';
+
+      function gaugeSvg(avg, max) {
+        const cx = 155, cy = 112, r = 102, start = 195, end = 345, span = end - start;
+        const ratio = avg === null ? 0 : Math.min(Math.max(avg, 0), max) / max;
+        function pt(a) {
+          const rad = a * Math.PI / 180;
+          return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+        }
+        const p0 = pt(start), p1 = pt(end);
+        const arc = 'M ' + p0[0].toFixed(1) + ' ' + p0[1].toFixed(1) + ' A ' + r + ' ' + r + ' 0 0 1 ' + p1[0].toFixed(1) + ' ' + p1[1].toFixed(1);
+        let ticks = '';
+        for (let i = 0; i <= 15; i++) {
+          const a = start + span * i / 15;
+          const rad = a * Math.PI / 180;
+          const r1 = r - 9, r2 = r - (i % 5 === 0 ? 17 : 13);
+          ticks += '<line x1="' + (cx + r1 * Math.cos(rad)).toFixed(1) + '" y1="' + (cy + r1 * Math.sin(rad)).toFixed(1) +
+            '" x2="' + (cx + r2 * Math.cos(rad)).toFixed(1) + '" y2="' + (cy + r2 * Math.sin(rad)).toFixed(1) +
+            '" stroke="var(--line-strong)" stroke-opacity="' + (i % 5 === 0 ? '1' : '.6') + '" stroke-width="' + (i % 5 === 0 ? '1.5' : '1') + '" stroke-linecap="round"/>';
+        }
+        const kp = pt(start + span * ratio);
+        const knob = avg === null ? '' :
+          '<circle cx="' + kp[0].toFixed(1) + '" cy="' + kp[1].toFixed(1) + '" r="10" fill="var(--accent-soft)"/>' +
+          '<circle cx="' + kp[0].toFixed(1) + '" cy="' + kp[1].toFixed(1) + '" r="4.5" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.4"/>';
+        return '<svg viewBox="0 0 310 104" role="img" aria-label="' + (isEv ? '平均电耗仪表' : '平均油耗仪表') + '，刻度 0 到 ' + max + '">' +
+          ticks +
+          '<path d="' + arc + '" fill="none" stroke="var(--line)" stroke-width="6" stroke-linecap="round"/>' +
+          '<path class="gauge-progress" d="' + arc + '" pathLength="100" fill="none" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 100" style="transition: stroke-dasharray 1.05s cubic-bezier(.2,.8,.2,1)"/>' +
+          knob +
+          '<text x="48" y="103" text-anchor="middle" font-size="9" fill="var(--muted)" font-family="Instrument Sans, sans-serif">0</text>' +
+          '<text x="262" y="103" text-anchor="middle" font-size="9" fill="var(--muted)" font-family="Instrument Sans, sans-serif">' + max + '</text>' +
+          '</svg>';
+      }
+
+      function energyTag(type) {
+        return '<span class="energy-tag energy-tag--' + type + '">' + icon(en.icon(type), 10) + en.shortLabel(type) + '</span>';
+      }
+
+      function flowRow(r) {
+        const d = YJ.date.parts(r.fueledAt);
+        const type = en.typeOf(r);
+        const invoiceMark = r.invoice ? '<span class="invoice-dot" title="已保存发票">' + icon('receipt', 10) + '</span>' : '';
+        const amount = type === 'electric' ? fmt.kwh(r.energyKwh) : fmt.volume(r.volume);
+        const chip = r.consumption !== null
+          ? '<span class="flow-chip">' + fmt.consumption(r.consumption) + ' ' + en.consumptionUnit(type) + '</span>'
+          : '<span class="flow-chip flow-chip--muted">起点记录</span>';
+        return '<a class="flow-row" href="./detail.html?id=' + encodeURIComponent(r.id) + '">' +
+          '<div class="flow-date"><span class="flow-day">' + d.day + '</span><span class="flow-month">' + d.month + '</span></div>' +
+          '<div class="flow-main"><div class="flow-station">' + (isHybrid ? energyTag(type) : '') + '<span>' + esc(r.station) + '</span>' + invoiceMark + '</div>' +
+          '<div class="flow-meta">' + amount + ' · ' + fmt.odoShort(r.odometer) + ' km' + (r.note ? ' · ' + esc(r.note) : '') + '</div></div>' +
+          '<div class="flow-side"><div class="flow-amount">' + fmt.money(r.totalAmount) + '</div>' + chip + '</div></a>';
+      }
+
+      function emptyMarkup() {
+        const title = isEv ? '把每一度电，<br>记成一条路。' : isHybrid ? '把每一程，<br>记成一条路。' : '把每一箱油，<br>记成一条路。';
+        const sub = isEv ? '记下充电时的里程与电量。下一次补能，油迹就替你算出真实电耗。'
+          : isHybrid ? '加油、充电都能记。下一次补能，油迹就替你算出油耗与电耗。'
+          : '记下加油时的里程与油量。下一次加满，油迹就替你算出真实油耗。';
+        return ui.topbar() +
+          '<div class="page-heading empty-home">' +
+          '<p class="date-line"><span class="pulse-dot"></span>' + YJ.date.todayLabel() + '</p>' +
+          '<h1 class="home-empty-title">' + title + '</h1>' +
+          '<p class="sub">' + sub + '</p></div>' +
+          '<section class="empty-hero-card">' +
+          '<div class="ticket-art"><div class="art-back"></div><div class="art-front">' +
+          '<div class="art-line w40"></div><div class="art-line w70"></div><div class="art-line w55"></div><div class="art-line w70"></div><div class="art-total"></div></div>' +
+          '<div class="art-drop">' + icon(isEv ? 'zap' : isHybrid ? 'leaf' : 'fuel', 18) + '</div></div>' +
+          '<h2>第一笔记录，从这里开始。</h2>' +
+          '<p>不用注册，打开就能记。每次加油或充电的花费与能耗，都能随时回看。</p>' +
+          '<div class="empty-hero-actions">' +
+          '<a class="btn btn--lime ripple" href="./form.html">' + icon('plus', 17) + '记一笔补能</a>' +
+          '<button type="button" class="btn btn--dark-ghost ripple" id="emptyDemoBtn">' + icon('sparkles', 16) + '载入示例</button>' +
+          '</div></section>' +
+          '<section class="how-card"><h2>能耗怎么来</h2>' +
+          '<div class="how-step"><span class="how-num">01</span><div><strong>记下这次补能</strong><p>填好里程表读数、加油量或充电量，顺手拍下发票。</p></div></div>' +
+          '<div class="how-step"><span class="how-num">02</span><div><strong>下一次补能</strong><p>再次补能时记录新的里程读数，区间里程自动算出。</p></div></div>' +
+          '<div class="how-step"><span class="how-num">03</span><div><strong>看清每一程</strong><p>单次油耗、电耗与花费趋势会同步更新。</p></div></div>' +
+          '</section>' +
+          '<p class="calc-footnote">' + (isEv ? '电耗按“本次充电量 ÷ 与上次的里程差 × 100”估算，适合在相近电量区间补能。' : isHybrid ? '油耗与电耗分别按对应补能记录和相邻里程差估算，首条记录作为起点。' : '油耗按“本次加油量 ÷ 与上次的里程差 × 100”估算，适合每次加满油箱的记录方式。') + '</p>';
+      }
+
+      function fullMarkup(snap) {
+        const s = snap.summary;
+        const records = snap.list;
+        const latest = records[records.length - 1];
+        const latestParts = YJ.date.parts(latest.fueledAt);
+        const latestType = en.typeOf(latest);
+        const latestIsEv = latestType === 'electric';
+        const avg = isEv ? s.averageEvConsumption : s.averageConsumption;
+        const gaugeMax = isEv ? 25 : 15;
+        const heroLabel = isEv ? '平均电耗' : '平均油耗';
+        const heroUnit = isEv ? 'kWh / 100 km' : 'L / 100 km';
+        const segmentCount = isEv ? s.evSegmentCount : s.fuelSegmentCount;
+        const vs = s.latestVsAverage;
+        const good = vs === null || vs <= 0;
+        const countLabel = isEv ? '次充电' : isHybrid ? '次补能' : '次加油';
+
+        let subtitle;
+        if (avg === null) {
+          subtitle = isEv ? '再记一次充电，就能算出第一段电耗。' : isHybrid ? '再记一次补能，就能算出完整能耗。' : '再记一次加油，就能算出第一段油耗。';
+        } else if (vs === null) {
+          subtitle = '每次补能并记录里程，能耗会越来越准。';
+        } else if (Math.abs(vs) < 0.05) {
+          subtitle = (isEv ? '最近一次充电' : '最近一次补能') + '与平均能耗持平，状态稳定。';
+        } else if (good) {
+          subtitle = (isEv ? '最近一次充电' : '最近一次补能') + '比平均低 <strong>' + Math.abs(vs).toFixed(1) + '%</strong>，状态不错。';
+        } else {
+          subtitle = (isEv ? '最近一次充电' : '最近一次补能') + '比平均高 <strong>' + vs.toFixed(1) + '%</strong>，留意路况与胎压。';
+        }
+
+        let pill = '';
+        if (isHybrid) {
+          if (s.averageEvConsumption !== null) pill = '<span class="gauge-pill">' + icon('zap', 13) + '平均电耗 ' + fmt.consumption(s.averageEvConsumption) + '</span>';
+        } else if (s.latestConsumption !== null && vs !== null) {
+          pill = '<span class="gauge-pill' + (good ? '' : ' is-up') + '">' + icon(good ? 'trendDown' : 'trendUp', 13) + (isEv ? '最近一次 ' : '最近一箱 ') + fmt.consumption(s.latestConsumption) + '</span>';
+        }
+
+        const media = latest.invoice
+          ? '<button type="button" class="mini-invoice ripple" id="latestInvoiceBtn" aria-label="查看本次发票"><img src="' + latest.invoice + '" alt="发票缩略图"></button>'
+          : '<div class="ticket-media--empty">' + icon('receipt', 22) + '未传发票</div>';
+
+        const recent = snap.desc.slice(0, 3).map(flowRow).join('');
+        const latestAmount = latestIsEv ? fmt.kwh(latest.energyKwh) : fmt.volume(latest.volume);
+        const latestChip = latest.consumption !== null
+          ? '<span class="chip chip--lime">' + fmt.consumption(latest.consumption) + ' ' + en.consumptionUnit(latestType) + '</span>'
+          : '<span class="chip chip--outline">起点记录</span>';
+        const modeChip = latestIsEv ? '<span class="chip chip--outline">' + en.modeLabel(latest.chargeMode) + '</span>' : '';
+        const latestFacts = latestIsEv
+          ? '<div><span>充电量</span><strong>' + fmt.kwh(latest.energyKwh) + '</strong></div>' +
+            '<div><span>行驶里程</span><strong>' + (latest.distance !== null ? fmt.num(latest.distance, 0) + ' km' : '—') + '</strong></div>' +
+            '<div><span>里程表读数</span><strong>' + fmt.odoShort(latest.odometer) + ' km</strong></div>'
+          : '<div><span>加油量</span><strong>' + fmt.volume(latest.volume) + '</strong></div>' +
+            '<div><span>行驶里程</span><strong>' + (latest.distance !== null ? fmt.num(latest.distance, 0) + ' km' : '—') + '</strong></div>' +
+            '<div><span>里程表读数</span><strong>' + fmt.odoShort(latest.odometer) + ' km</strong></div>';
+
+        let ledger;
+        if (isHybrid) {
+          ledger = '<div class="ledger-cell"><span>累计里程</span><strong>' + fmt.num(s.totalDistance, 0) + '<small>km</small></strong></div>' +
+            '<div class="ledger-cell"><span>累计油费</span><strong>' + fmt.money(s.totalFuelCost) + '</strong></div>' +
+            '<div class="ledger-cell"><span>累计电费</span><strong>' + fmt.money(s.totalEvCost) + '</strong></div>';
+        } else if (isEv) {
+          ledger = '<div class="ledger-cell"><span>累计里程</span><strong>' + fmt.num(s.totalDistance, 0) + '<small>km</small></strong></div>' +
+            '<div class="ledger-cell"><span>累计电费</span><strong>' + fmt.money(s.totalEvCost) + '</strong></div>' +
+            '<div class="ledger-cell"><span>累计电量</span><strong>' + fmt.flex(s.totalKwh, 2) + '<small>kWh</small></strong></div>';
+        } else {
+          ledger = '<div class="ledger-cell"><span>累计里程</span><strong>' + fmt.num(s.totalDistance, 0) + '<small>km</small></strong></div>' +
+            '<div class="ledger-cell"><span>累计油费</span><strong>' + fmt.money(s.totalFuelCost) + '</strong></div>' +
+            '<div class="ledger-cell"><span>累计油量</span><strong>' + fmt.flex(s.totalVolume, 2) + '<small>L</small></strong></div>';
+        }
+
+        const tip = isEv
+          ? '尽量在相近电量区间补能，并记录补能前的里程表读数，电耗会更有参考价值。'
+          : isHybrid
+            ? '加油时尽量加满，充电时尽量补至相近电量，并记录补能前的里程表读数。'
+            : '尽量在每次加油时加满，并记录加油前的里程表读数。';
+
+        return ui.topbar() +
+          '<div class="page-heading home-heading">' +
+          '<p class="date-line"><span class="pulse-dot"></span>' + YJ.date.todayLabel() + '</p>' +
+          '<h1>能耗概览</h1>' +
+          '<p class="sub">' + subtitle + '</p></div>' +
+
+          '<section class="gauge-card" aria-label="' + heroLabel + '">' +
+          '<div class="gauge-top"><span class="gauge-label">' + heroLabel + '</span>' + pill + '</div>' +
+          '<div class="gauge-main"><span class="gauge-number" id="avgNum">--</span>' +
+          '<div class="gauge-unit"><strong>' + heroUnit + '</strong><span>' + (avg === null ? '等待下一次补能' : '基于 ' + segmentCount + ' 段行程加权') + '</span></div></div>' +
+          '<div class="gauge-chart">' + gaugeSvg(avg, gaugeMax) + '</div>' +
+          '<div class="gauge-foot"><span>' + icon('route', 14) + '累计行驶 ' + fmt.num(s.totalDistance, 0) + ' km</span><span>' + s.count + ' ' + countLabel + '</span></div>' +
+          '</section>' +
+
+          '<div class="ledger-strip" aria-label="累计数据">' + ledger + '</div>' +
+
+          '<div class="section-head"><h2>最近补能</h2><a class="link-more" href="./records.html">全部记录' + icon('arrowUpRight', 14) + '</a></div>' +
+          '<article class="ticket pressable" id="latestTicket" role="link" tabindex="0" aria-label="查看最近一次补能详情">' +
+          '<div class="ticket-top"><span class="ticket-kicker">' + (latestIsEv ? '最近一次充电' : '最近一次加油') + '</span><span class="ticket-date">' + latestParts.month + latestParts.day + '日 ' + latestParts.time + '</span></div>' +
+          '<div class="ticket-body"><div class="ticket-left">' +
+          '<h3 class="ticket-station">' + esc(latest.station) + '</h3>' +
+          '<div class="ticket-amount"><span class="num">' + fmt.money(latest.totalAmount) + '</span><small>本次合计</small></div>' +
+          '<div class="ticket-tags">' + latestChip + modeChip + (latest.note ? '<span class="ticket-note">' + esc(latest.note) + '</span>' : '') + '</div>' +
+          '</div><div class="ticket-media">' + media + '</div></div>' +
+          '<div class="ticket-facts">' + latestFacts + '</div>' +
+          '<div class="ticket-foot"><span class="ticket-no">NO. ' + YJ.invoice.noFor(latest, latest.sequence) + '</span><span class="ticket-go">查看详情' + icon('chevronRight', 14) + '</span></div>' +
+          '</article>' +
+
+          '<div class="section-head"><h2>近期记录</h2><a class="link-more" href="./records.html">全部 ' + s.count + ' 条' + icon('arrowUpRight', 14) + '</a></div>' +
+          '<div class="flow-list">' + recent + '</div>' +
+
+          '<div class="tip-card"><span class="tip-icon">' + icon(isEv ? 'zap' : 'droplet', 16) + '</span><p><strong>想让' + (isEv ? '电耗' : '能耗') + '更准？</strong>' + tip + '</p></div>';
+      }
+
+      function render() {
+        const snap = YJ.Store.snapshot();
+        if (snap.list.length === 0) {
+          root.innerHTML = emptyMarkup();
+          const demoBtn = document.getElementById('emptyDemoBtn');
+          if (demoBtn) demoBtn.addEventListener('click', function () {
+            const count = YJ.Store.resetDemo();
+            ui.toast('已载入 ' + count + ' 条示例记录');
+            render();
+          });
+          return;
+        }
+        root.innerHTML = fullMarkup(snap);
+        const avg = isEv ? snap.summary.averageEvConsumption : snap.summary.averageConsumption;
+        const avgEl = document.getElementById('avgNum');
+        ui.animateNumber(avgEl, avg, 2);
+        const progress = root.querySelector('.gauge-progress');
+        if (progress) {
+          const max = isEv ? 25 : 15;
+          const ratio = avg === null ? 0 : Math.min(Math.max(avg, 0), max) / max;
+          const finalDash = (ratio * 100).toFixed(2) + ' 100';
+          const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          if (reduce) progress.setAttribute('stroke-dasharray', finalDash);
+          else requestAnimationFrame(function () { requestAnimationFrame(function () { progress.setAttribute('stroke-dasharray', finalDash); }); });
+        }
+        const latest = snap.list[snap.list.length - 1];
+        const ticket = document.getElementById('latestTicket');
+        if (ticket) {
+          const openDetail = function () { window.location.href = './detail.html?id=' + encodeURIComponent(latest.id); };
+          ticket.addEventListener('click', function (e) {
+            if (e.target.closest && e.target.closest('#latestInvoiceBtn')) return;
+            openDetail();
+          });
+          ticket.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(); }
+          });
+        }
+        const invoiceBtn = document.getElementById('latestInvoiceBtn');
+        if (invoiceBtn) invoiceBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          window.location.href = './detail.html?id=' + encodeURIComponent(latest.id) + '&invoice=1';
+        });
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>

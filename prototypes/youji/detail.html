@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>油迹 · 记录详情</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./shared/base.css">
+  <link rel="stylesheet" href="./shared/pages.css">
+  <link rel="stylesheet" href="./shared/vehicle.css">
+</head>
+<body class="page-body" data-page="detail">
+  <div class="app-page">
+    <header class="status-bar" data-status-bar></header>
+    <main class="page-main subpage" id="detailMain"></main>
+  </div>
+
+  <script src="./shared/core.js"></script>
+  <script src="./shared/ui.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const YJ = window.YJ;
+      const fmt = YJ.fmt, esc = YJ.esc, icon = YJ.icon, ui = YJ.ui, en = YJ.energy;
+      const root = document.getElementById('detailMain');
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get('id');
+
+      function render() {
+        const snap = YJ.Store.snapshot();
+        const r = snap.list.filter(function (x) { return x.id === id; })[0];
+        if (!r) {
+          root.innerHTML = '<div class="sub-topbar">' +
+            '<button type="button" class="icon-btn ripple" id="backBtn" aria-label="返回">' + icon('arrowLeft', 20) + '</button>' +
+            '<div class="sub-title"><strong>记录详情</strong><span>补能记录</span></div><span style="width:40px"></span></div>' +
+            '<div class="empty-state"><div class="ticket-art"><div class="art-back"></div><div class="art-front">' +
+            '<div class="art-line w40"></div><div class="art-line w70"></div><div class="art-line w55"></div><div class="art-line w40"></div><div class="art-total"></div></div>' +
+            '<div class="art-drop">' + icon('receipt', 20) + '</div></div>' +
+            '<h2>记录不存在</h2><p>这条记录可能已被删除，返回列表重新选择。</p>' +
+            '<div class="empty-actions"><a class="btn btn--primary ripple" href="./records.html">返回记录列表</a></div></div>';
+          var back = document.getElementById('backBtn');
+          if (back) back.addEventListener('click', function () { window.location.href = './records.html'; });
+          return;
+        }
+
+        const d = YJ.date.parts(r.fueledAt);
+        const type = en.typeOf(r);
+        const electric = type === 'electric';
+        const energyLabel = en.label(type);
+        const consumptionLabel = electric ? '单次电耗' : '单次油耗';
+        const costLabel = electric ? '每公里电费' : '每公里油费';
+        const amountText = electric ? fmt.kwh(r.energyKwh) : fmt.volume(r.volume);
+        const consumptionChip = r.consumption !== null
+          ? '<span class="chip chip--deep">' + icon(electric ? 'zap' : 'gauge', 13) + consumptionLabel + ' ' + fmt.consumption(r.consumption) + ' ' + en.consumptionUnit(type) + '</span>'
+          : '<span class="chip chip--deep-muted">' + icon(electric ? 'zap' : 'droplet', 13) + '起点记录</span>';
+        const distanceChip = r.distance !== null
+          ? '<span class="chip chip--deep-muted">行驶 ' + fmt.num(r.distance, 0, 1) + ' km</span>'
+          : '<span class="chip chip--deep-muted">首条记录</span>';
+        const modeChip = electric ? '<span class="chip chip--deep-muted">' + en.modeLabel(r.chargeMode) + '</span>' : '';
+        const priceText = r.unitPrice != null
+          ? fmt.price(r.unitPrice) + (electric ? ' /kWh' : ' /L')
+          : (r.effectivePrice != null ? '约 ' + fmt.price(r.effectivePrice) : '—');
+
+        const invoiceHtml = r.invoice
+          ? '<section class="invoice-card"><div class="invoice-card-head"><h2>发票凭证</h2>' +
+            '<span class="saved-pill">' + icon('check', 11) + '已关联发票</span></div>' +
+            '<button type="button" class="invoice-frame ripple" id="invoiceBtn" aria-label="查看发票大图">' +
+            '<img src="' + r.invoice + '" alt="发票原图"><span class="invoice-zoom">' + icon('zoom', 17) + '</span></button></section>'
+          : '<section class="invoice-card"><div class="invoice-card-head"><h2>发票凭证</h2></div>' +
+            '<div class="invoice-empty"><span class="invoice-empty-icon">' + icon('receipt', 20) + '</span>' +
+            '<div><strong>本次未添加发票</strong><span>可以拍照或从相册补上一张</span></div>' +
+            '<a href="./form.html?id=' + encodeURIComponent(r.id) + '">去添加</a></div></section>';
+
+        root.innerHTML =
+          '<div class="sub-topbar">' +
+          '<button type="button" class="icon-btn ripple" id="backBtn" aria-label="返回">' + icon('arrowLeft', 20) + '</button>' +
+          '<div class="sub-title"><strong>记录详情</strong><span>补能记录</span></div>' +
+          '<a class="icon-btn ripple" href="./form.html?id=' + encodeURIComponent(r.id) + '" aria-label="编辑记录">' + icon('pencil', 18) + '</a>' +
+          '</div>' +
+
+          '<section class="detail-hero">' +
+          '<div class="detail-date">' + icon('calendar', 14) + d.fullYear + ' ' + d.weekday + '</div>' +
+          '<h1 class="detail-station">' + esc(r.station) + '</h1>' +
+          '<div class="detail-amount"><strong>' + fmt.money(r.totalAmount) + '</strong><span>本次合计</span></div>' +
+          '<div class="detail-chips">' + consumptionChip + distanceChip + modeChip + '</div>' +
+          '</section>' +
+
+          '<section class="ledger-card">' +
+          '<div class="ledger-title"><h2>费用与里程</h2><span>第 ' + r.sequence + ' 次补能</span></div>' +
+          '<dl>' +
+          '<div class="ledger-row"><dt>' + (electric ? '充电量' : '加油量') + '</dt><dd>' + amountText + '</dd></div>' +
+          (electric ? '<div class="ledger-row"><dt>充电方式</dt><dd>' + en.modeLabel(r.chargeMode) + '</dd></div>' : '') +
+          '<div class="ledger-row"><dt>' + (electric ? '电价' : '单价') + '</dt><dd>' + priceText + '</dd></div>' +
+          '<div class="ledger-row"><dt>总金额</dt><dd>' + fmt.money(r.totalAmount) + '</dd></div>' +
+          '<div class="ledger-row"><dt>里程表读数</dt><dd>' + fmt.odometer(r.odometer) + ' km</dd></div>' +
+          '<div class="ledger-row"><dt>上次读数</dt><dd>' + (r.prevOdometer !== null ? fmt.odometer(r.prevOdometer) + ' km' : '—') + '</dd></div>' +
+          '<div class="ledger-row"><dt>区间里程</dt><dd>' + (r.distance !== null ? fmt.num(r.distance, 1) + ' km' : '—') + '</dd></div>' +
+          '<div class="ledger-row is-highlight"><dt>' + consumptionLabel + '</dt><dd>' + (r.consumption !== null ? fmt.consumption(r.consumption) + ' ' + en.consumptionUnit(type) : '起点记录') + '</dd></div>' +
+          '<div class="ledger-row"><dt>' + costLabel + '</dt><dd>' + (r.costPerKm !== null ? fmt.money(r.costPerKm) + ' /km' : '—') + '</dd></div>' +
+          '</dl></section>' +
+
+          (r.note ? '<section class="note-card"><span>备注</span><p>' + esc(r.note) + '</p></section>' : '') +
+          invoiceHtml +
+
+          '<div class="detail-actions">' +
+          '<button type="button" class="btn-danger-soft ripple" id="deleteBtn">' + icon('trash', 16) + '删除</button>' +
+          '<a class="btn-edit ripple" href="./form.html?id=' + encodeURIComponent(r.id) + '">' + icon('pencil', 16) + '编辑记录</a>' +
+          '</div>';
+
+        document.getElementById('backBtn').addEventListener('click', function () { ui.goBack('./records.html'); });
+
+        const invoiceBtn = document.getElementById('invoiceBtn');
+        if (invoiceBtn) invoiceBtn.addEventListener('click', function () {
+          ui.openLightbox(r.invoice, r.station + ' · ' + d.full + ' · ' + energyLabel + '发票');
+        });
+
+        document.getElementById('deleteBtn').addEventListener('click', function () {
+          ui.confirm({
+            title: '删除这条记录？',
+            desc: '删除后，这条记录以及关联的发票图片会一并移除，相关能耗会重新计算，且无法恢复。',
+            confirmText: '删除记录',
+            danger: true
+          }).then(function (ok) {
+            if (!ok) return;
+            YJ.Store.remove(r.id);
+            window.location.href = './records.html?deleted=1';
+          });
+        });
+
+        if (params.get('saved') === '1') ui.toast('已保存');
+        if (params.get('invoice') === '1' && r.invoice) {
+          setTimeout(function () { ui.openLightbox(r.invoice, r.station + ' · ' + d.full + ' · ' + energyLabel + '发票'); }, 220);
+        }
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>
